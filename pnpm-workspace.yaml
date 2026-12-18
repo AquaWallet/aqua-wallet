@@ -1,0 +1,22 @@
+packages:
+  - 'packages/*'
+
+# React Native 0.86 moved the Hermes compiler out of the `react-native` package
+# (it used to live at `react-native/sdks/hermesc/<os>-bin/hermesc`) into a
+# standalone `hermes-compiler` package. @react-native/gradle-plugin looks it up
+# by literal path — `node_modules/hermes-compiler/hermesc/%OS-BIN%/hermesc`
+# relative to the project root — with no Node resolution and no fallback. Under
+# pnpm's isolated layout `hermes-compiler` is a transitive dep of react-native,
+# so it never lands at the root and `assembleRelease` fails with "Couldn't
+# determine Hermesc location". Hoisting it to the root satisfies that lookup
+# while keeping the version tied to whatever react-native depends on.
+publicHoistPattern:
+  - hermes-compiler
+
+allowBuilds:
+  sharp: true
+  unrs-resolver: false
+
+patchedDependencies:
+  react-native-image-picker@8.3.0: patches/react-native-image-picker@8.3.0.patch
+  whatwg-fetch@3.6.20: patches/whatwg-fetch@3.6.20.patch

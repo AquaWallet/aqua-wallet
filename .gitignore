@@ -1,88 +1,105 @@
-local_github/
-/crypto/
-/boltz-rust/
-crypto.tar.gz
-intl.py
-android/app/src/main/jniLibs/
-ios/libboltz_rust.a
-boltz-rust.tar.gz
-
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
+# macOS
 .DS_Store
-.atom/
-.buildlog/
-.history
-.svn/
-.vs
-migrate_working_dir/
-._crypto
-lib/ffi/generated_bindings.dart
-lib/gen/
-untranslated-messages.json
+.AppleDouble
+.LSOverride
 
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+*.log
+
+
+# Test reports
+reports/
+junit.xml
+coverage/
+
+# IDE
+.vscode/
 .idea/
 
-# agent tools
-.opencode
+# Environment
+.env
+.env.local
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# React Native / Expo
+.expo/
+.expo-shared/
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins
-.flutter-plugins-dependencies
-.packages
-.pub-cache/
-.pub/
-/build/
-*.g.dart
-*.freezed.dart
-devtools_options.yaml
+# iOS
+ios/Pods/
+ios/build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+# Xcode user-specific state (window layout, breakpoints UI, etc.)
+**/xcuserdata/
+*.xcuserstate
 
-# Symbolication related
-app.*.symbols
+# Android
+android/build/
+android/app/build/
+android/.gradle/
+android/.cxx/
+android/app/.cxx/
+android/local.properties
+*.apk
+*.aab
+# Signing keys and their passwords never enter the repo; the debug key is the one exception.
+*.jks
+*.keystore
+!android/app/debug.keystore
+key.properties
+keystore.properties
 
-# Obfuscation related
-app.*.map.json
+# Rust build artifacts (intermediate files)
+rust-boltz/target/
 
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
+# In-house LWK (packages/aqua-neo-lwk): fetched LWK source + native artifacts, not committed.
+packages/aqua-neo-lwk/rust_modules/
+packages/aqua-neo-lwk/android/src/main/jniLibs/
+packages/aqua-neo-lwk/**/*.xcframework/
+packages/aqua-neo-lwk/**/build/
+packages/aqua-neo-lwk/**/.cxx/
 
-android/app/.cxx
+# Native binaries — fetched via `pnpm fetch:native`, not committed.
+# See scripts/native-libs.manifest.json and the README "Native binaries" section.
+android/app/src/main/jniLibs/**/*.so
+ios/AquaNeo/Frameworks/BoltzUniffi.xcframework/
+ios/libgreen_gdk_full.a
+ios/.libgreen_gdk_full.a.sha256
+.native-libs.lock.json
+# Work tree and outputs of rust-gdk/build-*.sh
+/out/
 
-.vscode/launch.json
+# Temporary files
+*.swp
+*.swo
+*~
+.tmp/
 
-# FVM Version Cache
-.fvm/
-.fvmrc
+# MCP config
+.mcp.json
 
-# Test Coverage Report
-coverage/lcov.info
+# Local environment overrides (machine-specific paths)
+ios/.xcode.env.local
+rust-boltz/.cargo/config.toml
 
-# Environment files
-*.env
+# Apple signing assets — never commit these (team identifiers, cert public keys)
+*.mobileprovision
+*.p12
 
-# Unused localization keys
-unused_localizations.txt
+# Docker
+docker/
 
-# Linux plugins
-/linux/flutter/generated_plugins.cmake
-
-# Isar database libraries for tests
-libisar.dylib
-libisar.so
+# Android: React Native auto-generated assets (copied from node_modules during build)
+android/app/src/main/res/drawable-*/node_modules_*
+android/app/src/main/res/raw/
+android/app/src/main/assets/index.android.bundle

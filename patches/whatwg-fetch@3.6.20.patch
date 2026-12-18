@@ -1,0 +1,34 @@
+diff --git a/dist/fetch.umd.js b/dist/fetch.umd.js
+index 7a0d852f2bad0f0322f4c40656b926066dacdfe3..127a4d2fdde45ef2905ff9b9e04c30cf67ac0c22 100644
+--- a/dist/fetch.umd.js
++++ b/dist/fetch.umd.js
+@@ -558,7 +558,11 @@
+         options.url = 'responseURL' in xhr ? xhr.responseURL : options.headers.get('X-Request-URL');
+         var body = 'response' in xhr ? xhr.response : xhr.responseText;
+         setTimeout(function() {
+-          resolve(new Response(body, options));
++          try {
++            resolve(new Response(body, options));
++          } catch (error) {
++            reject(new TypeError('Network request failed'));
++          }
+         }, 0);
+       };
+ 
+diff --git a/fetch.js b/fetch.js
+index f39a983a0e8a6d9b6bdd82bd8832b3e45d88e033..3f714d808b8726fe61cdb55a41de8b7db60b140e 100644
+--- a/fetch.js
++++ b/fetch.js
+@@ -552,7 +552,11 @@ export function fetch(input, init) {
+       options.url = 'responseURL' in xhr ? xhr.responseURL : options.headers.get('X-Request-URL')
+       var body = 'response' in xhr ? xhr.response : xhr.responseText
+       setTimeout(function() {
+-        resolve(new Response(body, options))
++        try {
++          resolve(new Response(body, options))
++        } catch (error) {
++          reject(new TypeError('Network request failed'))
++        }
+       }, 0)
+     }
+ 

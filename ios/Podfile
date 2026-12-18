@@ -1,76 +1,84 @@
-# Uncomment this line to define a global platform for your project
-platform :ios, '15.0'
+# VisionCamera: QR scanning never geotags captures, so keep its CLLocation
+# APIs off. Location permission belongs to the BTC Map screen (MapLibre) only.
+$VCEnableLocation = false
 
-# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
-ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+# Resolve react_native_pods.rb with node to allow for hoisting
+require Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native/scripts/react_native_pods.rb",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip
 
-project 'Runner', {
-  'Debug' => :debug,
-  'Profile' => :release,
-  'Release' => :release,
-}
+# Read deployment target from the Xcode project so pbxproj remains the single
+# source of truth. Some pods require a higher target than RN's
+# min_ios_version_supported (15.1).
+project_target = File.read('AquaNeo.xcodeproj/project.pbxproj')
+  .scan(/IPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);/)
+  .flatten
+  .max_by { |v| Gem::Version.new(v) }
+platform :ios, project_target
+prepare_react_native_project!
 
-def flutter_root
-  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
-  unless File.exist?(generated_xcode_build_settings_path)
-    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first"
-  end
-
-  File.foreach(generated_xcode_build_settings_path) do |line|
-    matches = line.match(/FLUTTER_ROOT\=(.*)/)
-    return matches[1].strip if matches
-  end
-  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+linkage = ENV['USE_FRAMEWORKS']
+if linkage != nil
+  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
+  use_frameworks! :linkage => linkage.to_sym
 end
 
-require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+target 'AquaNeo' do
+  config = use_native_modules!
 
-flutter_ios_podfile_setup
+  use_react_native!(
+    :path => config[:reactNativePath],
+    # An absolute path to your application root.
+    :app_path => "#{Pod::Config.instance.installation_root}/.."
+  )
 
-target 'Runner' do
-  use_frameworks!
-  use_modular_headers!
+  post_install do |installer|
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false,
+      # :ccache_enabled => true
+    )
 
-  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
-  pod 'RxSwift', '6.2.0'
+    $MLRN.post_install(installer)
 
-  target 'RunnerTests' do
-    inherit! :search_paths
-  end
-end
 
-post_install do |installer|
-  installer.pods_project.targets.each do |target|
-    flutter_additional_ios_build_settings(target)
-target.build_configurations.each do |config|
-      # You can remove unused permissions here
-      # for more information: https://github.com/BaseflowIT/flutter-permission-handler/blob/master/permission_handler/ios/Classes/PermissionHandlerEnums.h
-      # e.g. when you don't need camera permission, just add 'PERMISSION_CAMERA=0'
-      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
-        '$(inherited)',
-        ## dart: PermissionGroup.mediaLibrary
-        'PERMISSION_MEDIA_LIBRARY=0',
-      ]
-    end
-  end
-end
-
-post_integrate do |installer|
-  compiler_flags_key = 'COMPILER_FLAGS'
-  project_path = 'Pods/Pods.xcodeproj'
-
-  project = Xcodeproj::Project.open(project_path)
-  project.targets.each do |target|
-    target.build_phases.each do |build_phase|
-      if build_phase.is_a?(Xcodeproj::Project::Object::PBXSourcesBuildPhase)
-        build_phase.files.each do |file|
-          if !file.settings.nil? && file.settings.key?(compiler_flags_key)
-            compiler_flags = file.settings[compiler_flags_key]
-            file.settings[compiler_flags_key] = compiler_flags.gsub(/-DOS_OBJECT_USE_OBJC=0\s*/, '')
-          end
+    # Fix for Xcode 26.4 build error: fmt consteval incompatibility
+    installer.pods_project.targets.each do |target|
+      if target.name == 'fmt'
+        target.build_configurations.each do |config|
+          config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
         end
       end
     end
+
+    # pnpm + RN codegen writes realpath-based RCT_SCRIPT_* paths that break
+    # Generate Specs (with-environment.sh not found). Rewrite to stable
+    # ../node_modules/react-native which resolves through pnpm's symlink at
+    # build time. Keep in sync with scripts/fix-ios-codegen-paths.mjs.
+    installer.pods_project.targets.each do |target|
+      next unless target.name == 'ReactCodegen'
+      target.shell_script_build_phases.each do |phase|
+        next unless phase.name&.include?('Generate Specs')
+        phase.shell_script = phase.shell_script
+          .gsub(
+            /export RCT_SCRIPT_RN_DIR="\$RCT_SCRIPT_POD_INSTALLATION_ROOT\/[^"]+"/,
+            'export RCT_SCRIPT_RN_DIR="$RCT_SCRIPT_POD_INSTALLATION_ROOT/../node_modules/react-native"'
+          )
+          .gsub(
+            /export RCT_SCRIPT_APP_PATH="\$RCT_SCRIPT_POD_INSTALLATION_ROOT\/[^"]+"/,
+            'export RCT_SCRIPT_APP_PATH="$RCT_SCRIPT_POD_INSTALLATION_ROOT/.."'
+          )
+      end
+    end
+
+    # Also rewrite on-disk podspec copies (Local Podspecs / generated).
+    system('node', File.expand_path('../scripts/fix-ios-codegen-paths.mjs', __dir__))
+
+    # Note: Library/header search paths, linker flags, and bridging header
+    # are set directly on the AquaNeo target in project.pbxproj (not here,
+    # since installer.pods_project.targets only covers Pods targets).
   end
-  project.save()
 end

@@ -1,0 +1,15 @@
+# uniffi-bindgen-react-native config for the LWK build (owned ubrn build of Blockstream lwk_bindings).
+#
+# Source crate is Blockstream's `lwk_bindings` (the high-level UniFFI layer over
+# lwk_wollet/lwk_signer/lwk_common), fetched by fetch-lwk.sh into rust_modules/lwk/ (gitignored)
+# with its package renamed to `lwk`. As of bindings_0.18.0 the crate inherits deps from the
+# workspace root, so it is built IN PLACE inside the cloned workspace (not moved out). ubrn
+# cross-compiles it and generates the TS + C++ JSI bindings consumed by the app via `aqua-neo-lwk`.
+rust:
+  directory: ./rust_modules/lwk/lwk_bindings
+  manifestPath: Cargo.toml
+
+  bindings:
+    cpp: cpp/bindings
+    ts: ts/bindings
+    uniffiToml: ./uniffi.toml

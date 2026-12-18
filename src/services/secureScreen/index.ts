@@ -1,0 +1,1 @@
+export { useSecureScreen } from './useSecureScreen';

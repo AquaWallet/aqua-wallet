@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The lock screen draws over the wallpaper in either theme, so these have no night variant. -->
+<resources>
+    <color name="price_widget_lock_screen_text">#FFFFFF</color>
+    <color name="price_widget_lock_screen_circle">#444444</color>
+    <color name="price_widget_lock_screen_chart_line_start">#B2BBC2</color>
+    <color name="price_widget_lock_screen_chart_line_end">#99A6AF</color>
+    <color name="price_widget_lock_screen_chart_fill">#89919B</color>
+</resources>

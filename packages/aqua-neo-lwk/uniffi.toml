@@ -1,0 +1,2 @@
+# uniffi-bindgen-react-native binding options. Intentionally minimal — ubrn applies its
+# react-native defaults. Referenced by ubrn.config.yaml (`rust.bindings.uniffiToml`).

@@ -1,0 +1,11 @@
+# Dependencies that apply-payjoin.sh merges into the fetched lwk_bindings/Cargo.toml [dependencies].
+#
+# This sideswap_rust revision is on the same LWK (0.20) and elements (0.27) as our lwk_bindings tag,
+# so `wollet_payjoin.rs` passes lwk_wollet/elements types straight into these crates' APIs. When it
+# moves, re-check the weight model in src/services/swap/sideswap/payjoin/SideswapPayjoinService.ts
+# and the bound in asyncs.rs (`finish_taxi_tx`), which mirrors this revision's coin selection.
+sideswap_types   = { git = "https://github.com/sideswap-io/sideswap_rust.git", rev = "3271be0bded13f4fde2682e10c98914daede37d0" }
+sideswap_common  = { git = "https://github.com/sideswap-io/sideswap_rust.git", rev = "3271be0bded13f4fde2682e10c98914daede37d0" }
+sideswap_payjoin = { git = "https://github.com/sideswap-io/sideswap_rust.git", rev = "3271be0bded13f4fde2682e10c98914daede37d0" }
+# `wollet_payjoin.rs` uses `anyhow::Error` (the change-address callback + move_payjoin_signatures).
+anyhow = "1"

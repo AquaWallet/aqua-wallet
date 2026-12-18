@@ -1,64 +1,55 @@
-# Documentation for developers
+# Development
 
-# Setup
+## Prerequisites
 
-We use Nix package manager for reproducible dev environment. Make sure you have Nix installed, then:
+- Node.js at the version in `engines` in [`package.json`](package.json), and pnpm through Corepack
+  (`corepack enable`; `packageManager` pins its version)
+- Android: Android Studio, JDK 17 and the Android NDK
+- iOS (macOS only): Xcode, CocoaPods and Ruby
+- Native libraries: Rust (`rustup`), Docker (for GDK on Android) and, for LWK,
+  [`uniffi-bindgen-react-native`](https://github.com/jhugman/uniffi-bindgen-react-native) with
+  `cargo-ndk` 3.x
 
-1. Run `make shell` to build shell environment with all system dependencies.
+`nix develop` (from [`flake.nix`](flake.nix)) gives a shell with pinned Node, JDK 17 and Android SDK/NDK.
 
-2. **Only for Linux users**: Search for `Linux build:` in `gdk.dart` and `pubspec.yaml`, then follow instructions.
-
-3. Copy the `.env.example` file to create a `.env` file and fill in the values. You can leave the values empty if you don't plan on using the associated services.
-
-> Make sure to not commit the `.env` file to the repo.
-
-4. Run `make setup` (run it whenever you pull from upstream.)
-
-- `make setup` pulls all the dependencies configured in `pubspec.yaml` as well as pre-built binaries for GDK as well as `boltz-rust`.
-- The source for `GDK` can be found in https://github.com/Blockstream/gdk . Instead of using the pre-built binaries you can build it from source and use it as well.
-- The source for `boltz-rust` can be found in https://github.com/AquaWallet/boltz-rust which can also be built from source.
-
-# Run the app from source
-
-## Run the emulator
-
-Start your prefered emulator, then run app with:
+## Setup
 
 ```bash
-flutter run
+pnpm install
 ```
 
-or through VSCODE: Run -> Start debugging (F5)
+### Native libraries
 
-## IOS
+The app links three native libraries that are not committed. Build them from the sources in this
+repository; each folder's README has the details:
 
-Verify that GDK has been patched by the `make patch-ios-sim` command (this folder `crypto/gdk-iphonesim-x86_64` should exist).
+| Library | Source | Android | iOS (macOS) |
+|---------|--------|---------|-------------|
+| GDK (Bitcoin and Liquid wallet) | [`rust-gdk/`](rust-gdk/) | `bash rust-gdk/build-android.sh <abi>` per ABI, then copy `out/jniLibs/<abi>/libgreen_gdk_java.so` to `android/app/src/main/jniLibs/<abi>/` | `bash rust-gdk/build-ios.sh`, then copy `out/ios/libgreen_gdk_full.a` to `ios/` |
+| Boltz swaps | [`rust-boltz/`](rust-boltz/) | `bash rust-boltz/build-android.sh` | `bash rust-boltz/build-ios.sh` |
+| LWK (Liquid Wallet Kit) | [`packages/aqua-neo-lwk/`](packages/aqua-neo-lwk/) | `pnpm --filter aqua-neo-lwk ubrn:checkout`, then `ubrn:android` | `ubrn:checkout`, then `ubrn:ios` |
 
-You can open emulator through Xcode, or from command-line: `make run-ios-emulator-mac`
+`pnpm fetch:native` and the checks that `pnpm android` and `pnpm ios` run first download and verify
+prebuilt copies from a release that is not public. With self-built libraries, start the app with
+`pnpm exec react-native` as shown below, which skips those checks.
 
-## Local development (VSCode)
+## Run the app from source
 
-For non-nixos environment you'll need to provide correct path to `flutter/bin` folder by updating `flutterSdkPath` in the `.vscode/settings.json` as the current default is set to match nixos env. 
-
-# Troubleshooting
-
-- Always run commands from `Makefile` unless a dedicated command is not available there.
-- Changing Flutter version might require `flutter clean` and `vscode` restart to pick-up the correct version.
-
-## Testing on various screen sizes
-
-Device Preview dependency can be enabled with an environment variable named `DEVICE_PREVIEW` using `--dart-define` flag with the `flutter run` command. The same can be acheive in VS Code by adding `toolArgs` in the `launch.json` file:
-
-```json
-{
-  "version": "0.2.0",
-  "configurations": [
-    {
-      "name": "aqua",
-      "request": "launch",
-      "type": "dart",
-      "toolArgs": ["--dart-define", "DEVICE_PREVIEW=true"]
-    }
-  ]
-}
+```bash
+pnpm start                                                # Metro bundler
+pnpm exec react-native run-android --appIdSuffix debug    # Android
+pnpm ios:pod-install                                      # iOS, once and after native changes
+pnpm exec react-native run-ios --device                   # iOS
 ```
+
+iOS builds run on a physical device only: the GDK static library has no simulator slice.
+
+## Checks
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+Plugin API documentation is in [`docs/plugins/`](docs/plugins/index.md).

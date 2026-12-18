@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copies of src/theme/colors.ts tokens; keep in step. -->
+<resources>
+    <color name="price_widget_surface_primary">#FFFFFF</color>
+    <!-- The design gradient at the bottom edge: surface_primary 58.4% towards surfaceSecondary. -->
+    <color name="price_widget_gradient_end">#FAFAFB</color>
+    <color name="price_widget_text_primary">#080D11</color>
+    <color name="price_widget_text_secondary">#374550</color>
+    <color name="price_widget_accent_success">#008F85</color>
+    <color name="price_widget_accent_danger">#E92424</color>
+    <color name="price_widget_chart">#00C7F9</color>
+</resources>

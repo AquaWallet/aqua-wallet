@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:centerColor="@color/price_widget_surface_primary"
+        android:centerY="0.5"
+        android:endColor="@color/price_widget_gradient_end"
+        android:startColor="@color/price_widget_surface_primary" />
+    <corners android:radius="@dimen/price_widget_corner_radius" />
+</shape>

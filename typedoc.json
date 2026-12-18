@@ -1,0 +1,17 @@
+{
+  "entryPoints": ["src/plugins/PluginContext.ts", "src/plugins/PluginRegistry.ts"],
+  "entryPointStrategy": "resolve",
+  "plugin": ["typedoc-plugin-markdown"],
+  "out": "docs/plugins/api",
+  "readme": "none",
+  "outputFileStrategy": "modules",
+  "useCodeBlocks": true,
+  "parametersFormat": "table",
+  "propertiesFormat": "table",
+  "enumMembersFormat": "table",
+  "treatWarningsAsErrors": true,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "disableSources": true,
+  "intentionallyNotExported": ["src/components/Tile/marketplaceGradients.ts:DS_TILES"]
+}

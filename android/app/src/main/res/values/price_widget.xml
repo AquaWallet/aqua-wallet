@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="price_widget_enabled">false</bool>
+    <dimen name="price_widget_corner_radius">24dp</dimen>
+    <dimen name="price_widget_corner_radius_large">40dp</dimen>
+    <!-- Also read by PriceWidgetRenderer to size the chart and text. -->
+    <dimen name="price_widget_padding">16dp</dimen>
+    <dimen name="price_widget_padding_large">24dp</dimen>
+    <dimen name="price_widget_padding_small_end">8dp</dimen>
+    <dimen name="price_widget_text_gap">2dp</dimen>
+    <dimen name="price_widget_chart_gap_small">5dp</dimen>
+    <!-- The 16dp padding less the room PriceLockScreenRenderer leaves around text for its shadows. -->
+    <dimen name="price_widget_lock_screen_header_margin">11dp</dimen>
+    <!-- The 8dp chart gap less the same room below the header. -->
+    <dimen name="price_widget_lock_screen_chart_gap">3dp</dimen>
+    <!-- English: the picker shows these before the app shares its language. -->
+    <string name="price_widget_label" translatable="false">Bitcoin Price</string>
+    <string name="price_widget_description" translatable="false">The Bitcoin price over the last 24 hours.</string>
+    <string name="price_widget_lock_screen_price" translatable="false">Price</string>
+    <string name="price_widget_lock_screen_chart" translatable="false">Price and chart</string>
+    <string name="price_widget_lock_screen_circle" translatable="false">Bitcoin circle</string>
+</resources>

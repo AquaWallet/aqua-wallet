@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layoutDirection="ltr"
+    android:orientation="horizontal"
+    tools:ignore="ContentDescription,UseAppTint">
+    <ImageView
+        android:id="@+id/price_symbol_leading"
+        style="@style/PriceWidgetText"
+        android:tint="@color/price_widget_text_secondary"
+        android:importantForAccessibility="no" />
+    <ImageView
+        android:id="@+id/price_number"
+        style="@style/PriceWidgetText"
+        android:tint="@color/price_widget_text_primary" />
+    <ImageView
+        android:id="@+id/price_symbol_trailing"
+        style="@style/PriceWidgetText"
+        android:tint="@color/price_widget_text_secondary"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+</LinearLayout>

@@ -1,0 +1,18 @@
+# Copy this file to config.toml and replace <ANDROID_NDK_HOME> with your NDK path.
+# e.g., /Users/<you>/Library/Android/sdk/ndk/27.1.12297006
+
+[target.aarch64-linux-android]
+linker = "<ANDROID_NDK_HOME>/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android24-clang"
+
+[target.armv7-linux-androideabi]
+linker = "<ANDROID_NDK_HOME>/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi24-clang"
+
+[target.i686-linux-android]
+linker = "<ANDROID_NDK_HOME>/toolchains/llvm/prebuilt/darwin-x86_64/bin/i686-linux-android24-clang"
+
+[target.x86_64-linux-android]
+linker = "<ANDROID_NDK_HOME>/toolchains/llvm/prebuilt/darwin-x86_64/bin/x86_64-linux-android24-clang"
+
+[env]
+OPENSSL_STATIC = "1"
+OPENSSL_NO_VENDOR = "0"

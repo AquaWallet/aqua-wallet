@@ -1,0 +1,1078 @@
+{
+  "addNewWallet": {
+    "approved": true
+  },
+  "addNote": {
+    "approved": true
+  },
+  "addNoteModalTitle": {
+    "approved": true
+  },
+  "addressListEmptySubtitle": {
+    "approved": true
+  },
+  "addresses": {
+    "approved": true
+  },
+  "amount": {
+    "approved": true
+  },
+  "and": {
+    "approved": true
+  },
+  "appSettingsTitle": {
+    "approved": true
+  },
+  "areYouSure": {
+    "approved": true
+  },
+  "assetFeeTxTooltipText": {
+    "approved": true
+  },
+  "assetNotInList": {
+    "approved": true
+  },
+  "assetSelectorTapForOptions": {
+    "approved": true
+  },
+  "assetTransactionsEmptyTitle": {
+    "approved": true
+  },
+  "assetTransactionsTypeTopup": {
+    "approved": true
+  },
+  "assetTransactionsTypeToppingUp": {
+    "approved": true
+  },
+  "assetTxFeeLabel": {
+    "approved": true
+  },
+  "assetsReceiveLightningQRSubtitle": {
+    "approved": true
+  },
+  "assetsReceiveUsdtQRSubtitle": {
+    "approved": true
+  },
+  "backupConfirmationSelect": {
+    "approved": true
+  },
+  "backupConfirmationTitle": {
+    "approved": true
+  },
+  "backupIncorrectWordsTitle": {
+    "approved": true
+  },
+  "backupInviteButtonLater": {
+    "approved": true
+  },
+  "backupInviteButtonNext": {
+    "approved": true
+  },
+  "backupInviteDescription": {
+    "approved": true
+  },
+  "backupInviteTitle": {
+    "approved": true
+  },
+  "backupLater": {
+    "approved": true
+  },
+  "backupSeedPhrase": {
+    "approved": true
+  },
+  "balance": {
+    "approved": true
+  },
+  "bitcoin": {
+    "approved": true
+  },
+  "bitcoinChip": {
+    "approved": true
+  },
+  "bitcoinPrice": {
+    "approved": true
+  },
+  "blockExplorerSettingsTitle": {
+    "approved": true
+  },
+  "boltzInvoiceAmount": {
+    "approved": true
+  },
+  "btcEmptyCtaBuyButton": {
+    "approved": true
+  },
+  "btcPayServer": {
+    "approved": true
+  },
+  "cancel": {
+    "approved": true
+  },
+  "choosePriceSource": {
+    "approved": true
+  },
+  "close": {
+    "approved": true
+  },
+  "commonContactSupport": {
+    "approved": true
+  },
+  "commonGotIt": {
+    "approved": true
+  },
+  "commonJustAMoment": {
+    "approved": true
+  },
+  "commonSendFailed": {
+    "approved": true
+  },
+  "commonSingleUseAddress": {
+    "approved": true
+  },
+  "commonSuccessfullySent": {
+    "approved": true
+  },
+  "commonSwapViewReceipt": {
+    "approved": true
+  },
+  "confirm": {
+    "approved": true
+  },
+  "confirmSend": {
+    "approved": true
+  },
+  "continueLabel": {
+    "approved": true
+  },
+  "copiedToClipboard": {
+    "approved": true
+  },
+  "createWallet": {
+    "approved": true
+  },
+  "created": {
+    "approved": true
+  },
+  "currencyPriceSource": {
+    "approved": true
+  },
+  "dateTime": {
+    "approved": true
+  },
+  "deleteWallet": {
+    "approved": true
+  },
+  "depositAddress": {
+    "approved": true
+  },
+  "depositAmount": {
+    "approved": true
+  },
+  "destinationAddress": {
+    "approved": true
+  },
+  "details": {
+    "approved": true
+  },
+  "directPegInDesc1": {
+    "approved": true
+  },
+  "done": {
+    "approved": true
+  },
+  "editWallet": {
+    "approved": true
+  },
+  "editWalletNameTaken": {
+    "approved": true
+  },
+  "editWalletNameYourWallet": {
+    "approved": true
+  },
+  "enterSeedWords": {
+    "approved": true
+  },
+  "error": {
+    "approved": true
+  },
+  "errorInvalidAmount": {
+    "approved": true
+  },
+  "experimental": {
+    "approved": false
+  },
+  "experimentalActive": {
+    "approved": true
+  },
+  "experimentalCustomElectrumUrlEnabled": {
+    "approved": true
+  },
+  "customElectrumServer": {
+    "approved": true
+  },
+  "defaultElectrumServer": {
+    "approved": true
+  },
+  "electrumServer": {
+    "approved": true
+  },
+  "languageSettingsJapanese": {
+    "approved": false
+  },
+  "pleaseEnterAValidUrl": {
+    "approved": true
+  },
+  "exportAndShareLogs": {
+    "approved": true
+  },
+  "failed": {
+    "approved": true
+  },
+  "faqSubtitle": {
+    "approved": true
+  },
+  "faqTitle": {
+    "approved": true
+  },
+  "fee": {
+    "approved": true
+  },
+  "feeIncreased": {
+    "approved": true
+  },
+  "feeOptionStandard": {
+    "approved": true
+  },
+  "from": {
+    "approved": true
+  },
+  "goBack": {
+    "approved": true
+  },
+  "gotIt": {
+    "approved": true
+  },
+  "hideSeedPhrase": {
+    "approved": true
+  },
+  "homeBackupVerifiedMessage": {
+    "approved": true
+  },
+  "homeBackupVerifiedTitle": {
+    "approved": true
+  },
+  "homeSwapCompleteMessage": {
+    "approved": true
+  },
+  "homeSwapCompleteTitle": {
+    "approved": true
+  },
+  "homeSwapFailedTitle": {
+    "approved": true
+  },
+  "homeSwapInitiatedMessage": {
+    "approved": true
+  },
+  "homeSwapInitiatedTitle": {
+    "approved": true
+  },
+  "homeTabWalletTitle": {
+    "approved": true
+  },
+  "homeWalletCreatedTitle": {
+    "approved": true
+  },
+  "homeWalletRestoredMessage": {
+    "approved": true
+  },
+  "homeWalletRestoredTitle": {
+    "approved": true
+  },
+  "increaseFee": {
+    "approved": true
+  },
+  "insufficientBalanceToCoverFees": {
+    "approved": true
+  },
+  "insufficientFundsTitle": {
+    "approved": true
+  },
+  "internalSendReviewSideswapServiceFee": {
+    "approved": true
+  },
+  "invoiceExpired": {
+    "approved": true
+  },
+  "invoicesWithoutAmountNotSupported": {
+    "approved": true
+  },
+  "jan3AccountTitle": {
+    "approved": true
+  },
+  "jan3InviteFriends": {
+    "approved": true
+  },
+  "jan3LogOut": {
+    "approved": true
+  },
+  "loginScreenTitle": {
+    "approved": true
+  },
+  "otpScreenTitle": {
+    "approved": true
+  },
+  "jan3TermsCheckboxTerms": {
+    "approved": true
+  },
+  "language": {
+    "approved": true
+  },
+  "languageSettingsBulgarian": {
+    "approved": true
+  },
+  "languageSettingsCatalan": {
+    "approved": true
+  },
+  "languageSettingsEnglish": {
+    "approved": true
+  },
+  "languageSettingsPortugal": {
+    "approved": true
+  },
+  "languageSettingsSpanish": {
+    "approved": true
+  },
+  "lbtcEmptyCtaSwapButton": {
+    "approved": true
+  },
+  "learnMore": {
+    "approved": true
+  },
+  "lightning": {
+    "approved": true
+  },
+  "lightningAmountInvalid": {
+    "approved": true
+  },
+  "lightningAutoSwapToLUsdtDescription": {
+    "approved": true
+  },
+  "lightningInvoice": {
+    "approved": true
+  },
+  "lightningSwapDetails": {
+    "approved": true
+  },
+  "lightningWillBeSwapped": {
+    "approved": true
+  },
+  "liquid": {
+    "approved": true
+  },
+  "liquidNetworkFee": {
+    "approved": true
+  },
+  "loading": {
+    "approved": true
+  },
+  "manageAssets": {
+    "approved": true
+  },
+  "marketplaceTileDolphinCardTitle": {
+    "approved": true
+  },
+  "marketplaceTileLendSubtitle": {
+    "approved": true
+  },
+  "marketplaceTileLendTitle": {
+    "approved": true
+  },
+  "marketplaceTileSwapsTitle": {
+    "approved": true
+  },
+  "marketplaceTitle": {
+    "approved": true
+  },
+  "max": {
+    "approved": true
+  },
+  "maxAmount": {
+    "approved": true
+  },
+  "min": {
+    "approved": true
+  },
+  "minimumAmount": {
+    "approved": true
+  },
+  "network": {
+    "approved": true
+  },
+  "next": {
+    "approved": true
+  },
+  "noAddressesFound": {
+    "approved": true
+  },
+  "noFee": {
+    "approved": true
+  },
+  "okay": {
+    "approved": true
+  },
+  "orderId": {
+    "approved": true
+  },
+  "paste": {
+    "approved": true
+  },
+  "pegErrorFeeExceedAmount": {
+    "approved": true
+  },
+  "pegErrorTransaction": {
+    "approved": true
+  },
+  "pinScreenLockedCountdownMessage": {
+    "approved": true
+  },
+  "pinScreenSuccessTitle": {
+    "approved": true
+  },
+  "pinScreenWarningSubtitle": {
+    "approved": true
+  },
+  "privacyPolicy": {
+    "approved": true
+  },
+  "proofOfPayment": {
+    "approved": true
+  },
+  "provider": {
+    "approved": true
+  },
+  "qrScannerIncompatibleAsset": {
+    "approved": true
+  },
+  "receive": {
+    "approved": true
+  },
+  "receiveAssetScreenCopyAddressButton": {
+    "approved": true
+  },
+  "receiveAssetScreenCopyAddressOptionImage": {
+    "approved": true
+  },
+  "receiveAssetScreenCopyAddressOptionImageError": {
+    "approved": true
+  },
+  "receiveAssetScreenGenerateNewAddress": {
+    "approved": true
+  },
+  "receiveAssetScreenSwapServiceFee": {
+    "approved": true
+  },
+  "receiveProcessingFee": {
+    "approved": true
+  },
+  "received": {
+    "approved": true
+  },
+  "receiving": {
+    "approved": true
+  },
+  "recipient": {
+    "approved": true
+  },
+  "recipientAddress": {
+    "approved": true
+  },
+  "recipientGets": {
+    "approved": true
+  },
+  "redeposited": {
+    "approved": true
+  },
+  "redepositing": {
+    "approved": true
+  },
+  "referenceCurrency": {
+    "approved": true
+  },
+  "refund": {
+    "approved": true
+  },
+  "region": {
+    "approved": true
+  },
+  "restorePromptButton": {
+    "approved": true
+  },
+  "restorePromptSubtitle": {
+    "approved": true
+  },
+  "restoreReviewWalletAlreadyAddedMessage": {
+    "approved": true
+  },
+  "restoreReviewWalletAlreadyAddedTitle": {
+    "approved": true
+  },
+  "restoreWallet": {
+    "approved": true
+  },
+  "save": {
+    "approved": true
+  },
+  "scan": {
+    "approved": true
+  },
+  "scanQrCodeValidationAlertTitle": {
+    "approved": true
+  },
+  "searchTitle": {
+    "approved": true
+  },
+  "securitySettingsTitle": {
+    "approved": true
+  },
+  "seedPhraseTitle": {
+    "approved": true
+  },
+  "selectNetwork": {
+    "approved": true
+  },
+  "send": {
+    "approved": true
+  },
+  "sendAddressBoltzInvoiceError": {
+    "approved": true
+  },
+  "sendAddressEmptyAddress": {
+    "approved": true
+  },
+  "sendAddressInvalidAddress": {
+    "approved": true
+  },
+  "sendAssetCompleteScreenFeeLabel": {
+    "approved": true
+  },
+  "sendAssetReviewScreenConfirmCustomFeeButton": {
+    "approved": true
+  },
+  "sendAssetScreenClipboardTitle": {
+    "approved": true
+  },
+  "sendTransactionDetailsUnknownAddress": {
+    "approved": true
+  },
+  "sending": {
+    "approved": true
+  },
+  "sent": {
+    "approved": true
+  },
+  "service": {
+    "approved": true
+  },
+  "serviceFee": {
+    "approved": true
+  },
+  "setAmount": {
+    "approved": true
+  },
+  "settings": {
+    "approved": true
+  },
+  "settingsJan3UnlockMoreFeatures": {
+    "approved": true
+  },
+  "settingsScreenItemBiometricAuth": {
+    "approved": true
+  },
+  "settingsScreenItemExperimentalFeatures": {
+    "approved": true
+  },
+  "settingsScreenItemLogs": {
+    "approved": true
+  },
+  "settingsScreenItemPhrase": {
+    "approved": true
+  },
+  "settingsScreenItemPin": {
+    "approved": true
+  },
+  "settingsScreenSectionAdvanced": {
+    "approved": true
+  },
+  "settingsSecurityAddPasscode": {
+    "approved": true
+  },
+  "share": {
+    "approved": true
+  },
+  "showSeedPhrase": {
+    "approved": true
+  },
+  "slideToSwap": {
+    "approved": true
+  },
+  "somethingWentWrongPeriod": {
+    "approved": true
+  },
+  "status": {
+    "approved": true
+  },
+  "storedWalletsTitle": {
+    "approved": true
+  },
+  "swap": {
+    "approved": true
+  },
+  "swapId": {
+    "approved": true
+  },
+  "swapLiquidityWarningSubtitle": {
+    "approved": true
+  },
+  "swapLiquidityWarningTitle": {
+    "approved": true
+  },
+  "swapOrder": {
+    "approved": true
+  },
+  "swapOrders": {
+    "approved": true
+  },
+  "swapOrdersTabActive": {
+    "approved": true
+  },
+  "swapOrdersTabHistory": {
+    "approved": true
+  },
+  "swapReviewTitle": {
+    "approved": true
+  },
+  "swapped": {
+    "approved": true
+  },
+  "swapping": {
+    "approved": true
+  },
+  "tabSavings": {
+    "approved": false
+  },
+  "tabSpending": {
+    "approved": true
+  },
+  "testSettingsScreenSectionTitle": {
+    "approved": true
+  },
+  "thisActionIsPermanent": {
+    "approved": true
+  },
+  "to": {
+    "approved": true
+  },
+  "totalFees": {
+    "approved": true
+  },
+  "transactionAddFunds": {
+    "approved": true
+  },
+  "transactionDetailsValueAtTime": {
+    "approved": true
+  },
+  "transactionID": {
+    "approved": true
+  },
+  "transactionsHeading": {
+    "approved": true
+  },
+  "tryAgain": {
+    "approved": true
+  },
+  "unitAndCurrencySettingsTitle": {
+    "approved": true
+  },
+  "unused": {
+    "approved": true
+  },
+  "usdtEmptyCtaSwapButton": {
+    "approved": true
+  },
+  "usdtWillBeSwapped": {
+    "approved": true
+  },
+  "used": {
+    "approved": true
+  },
+  "verify": {
+    "approved": true
+  },
+  "viewInExplorer": {
+    "approved": true
+  },
+  "walletDeletedModalBody": {
+    "approved": true
+  },
+  "walletDeletedModalTitle": {
+    "approved": true
+  },
+  "walletDetails": {
+    "approved": true
+  },
+  "walletName": {
+    "approved": true
+  },
+  "walletProcessingDeleting": {
+    "approved": true
+  },
+  "walletProcessingRestoring": {
+    "approved": true
+  },
+  "warningPhraseScreenFirstCardText": {
+    "approved": true
+  },
+  "warningPhraseScreenFirstCardTitle": {
+    "approved": true
+  },
+  "warningPhraseScreenSecondCardTitle": {
+    "approved": true
+  },
+  "warningPhraseScreenThirdCardText": {
+    "approved": true
+  },
+  "welcomeScreenToSDescription": {
+    "approved": true
+  },
+  "welcomeScreenToSDescriptionBold": {
+    "approved": true
+  },
+  "sms4satsArchiveOrder": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsArchiveOrderMessage": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsCheckoutPending": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsDiscardCheckout": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsDiscardCheckoutMessage": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsFeeTemporarilyUnavailable": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsFeeUnavailable": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsForgetUnreadableOrders": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsForgetUnreadableOrdersMessage": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsHoldReleased": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsInvalidInvoice": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsInvalidResponse": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsOrderAccessFailed": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsOrderDetailsChanged": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsPaymentRefused": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsPriceChanged": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsQuoteNetworkUnavailable": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsQuoteRateLimited": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsQuoteTimedOut": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsQuoteUnavailable": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsRateLimited": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsReconciliationPending": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsRetryRecovery": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsStorageUnavailable": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsAutoSelect": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsBalanceRequired": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsCancelCountdown": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsCheckingOrderStatus": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsCodeReceived": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsCommunications": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsCommunicationsSubtitle": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsDeleteArchivedOrderMessage": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsDeleteOrderDescription": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsFeesExtra": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsGettingNumber": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsHoldNotice": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsMarketplaceTitle": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsMyOrders": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsNoCodeReceived": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsNoOrders": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsNumberOnce": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsOrderCancelled": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsOrderEnded": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsOrderUnpaidEnded": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsPaymentReleased": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsPrice": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsSearchEmptySubtitle": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsSearchEmptyTitle": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsSelectServicePlaceholder": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsTileSubtitle": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsTrackingStopped": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsUseCode": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsVerificationCode": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsViewOrder": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsWaitingCode": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsYourOrder": {
+    "approved": false,
+    "notes": "SMS4Sats UI translation draft; requires language review."
+  },
+  "sms4satsNewInvoiceRequired": {
+    "approved": false
+  },
+  "btcMapBack": {
+    "approved": false
+  },
+  "btcMapBoost": {
+    "approved": false
+  },
+  "btcMapBoostDays": {
+    "approved": false
+  },
+  "btcMapBoostInfo": {
+    "approved": false
+  },
+  "btcMapBoosted": {
+    "approved": false
+  },
+  "btcMapComments": {
+    "approved": false
+  },
+  "btcMapDirections": {
+    "approved": false
+  },
+  "btcMapEditOsm": {
+    "approved": false
+  },
+  "btcMapEmail": {
+    "approved": false
+  },
+  "btcMapEventWebsite": {
+    "approved": false
+  },
+  "btcMapInvoiceMismatch": {
+    "approved": false
+  },
+  "btcMapLoadFailed": {
+    "approved": false
+  },
+  "btcMapLoadingPrice": {
+    "approved": false
+  },
+  "btcMapLocationPermissionMessage": {
+    "approved": false
+  },
+  "btcMapLocationPermissionTitle": {
+    "approved": false
+  },
+  "btcMapMyLocation": {
+    "approved": false
+  },
+  "btcMapNoComments": {
+    "approved": false
+  },
+  "btcMapNotVerified": {
+    "approved": false
+  },
+  "btcMapOpenPlace": {
+    "approved": false
+  },
+  "btcMapOpeningHours": {
+    "approved": false
+  },
+  "btcMapPayAmount": {
+    "approved": false
+  },
+  "btcMapPaymentContactless": {
+    "approved": false
+  },
+  "btcMapPaymentLightning": {
+    "approved": false
+  },
+  "btcMapPaymentOnchain": {
+    "approved": false
+  },
+  "btcMapPhone": {
+    "approved": false
+  },
+  "btcMapRequiredApp": {
+    "approved": false
+  },
+  "btcMapSearchArea": {
+    "approved": false
+  },
+  "btcMapSearchFailed": {
+    "approved": false
+  },
+  "btcMapSearchHint": {
+    "approved": false
+  },
+  "btcMapSearchNoResults": {
+    "approved": false
+  },
+  "btcMapUnnamedPlace": {
+    "approved": false
+  },
+  "btcMapVerifiedOn": {
+    "approved": false
+  },
+  "btcMapVerifiedOutdated": {
+    "approved": false
+  },
+  "btcMapWebsite": {
+    "approved": false
+  }
+}

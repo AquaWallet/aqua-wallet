@@ -1,0 +1,384 @@
+--- a/subprojects/gdk_rust/gdk_electrum/src/error.rs
++++ b/subprojects/gdk_rust/gdk_electrum/src/error.rs
+@@ -80,6 +80,9 @@ pub enum Error {
+     #[error("Sync interrupted because user doesn't want to sync")]
+     UserDoesntWantToSync,
+ 
++    #[error("Sync interrupted because the electrum client lost its script subscriptions")]
++    SubscriptionsLost,
++
+     #[error(transparent)]
+     InvalidStringUtf8(#[from] std::string::FromUtf8Error),
+ 
+--- a/subprojects/gdk_rust/gdk_electrum/src/lib.rs
++++ b/subprojects/gdk_rust/gdk_electrum/src/lib.rs
+@@ -127,6 +127,11 @@ struct SyncResult {
+ 
+     /// The accounts synced
+     accounts: Vec<u32>,
++
++    /// The sync stopped because the client lost its script subscriptions. `tx_ntfs` holds the
++    /// notifications of the accounts synced before that: they are already in the store, so the
++    /// sync on the rebuilt client won't produce them again.
++    subscriptions_lost: bool,
+ }
+ 
+ pub struct Tipper {
+@@ -639,6 +644,11 @@ impl ElectrumSession {
+             // Whether `client` was just (re)built and so holds no script subscriptions.
+             let mut batch_subscribe = true;
+ 
++            // Scripts subscribed through `client`. electrum_client::Client silently replaces its
++            // connection after a failed call, dropping every subscription; a script in this set
++            // that subscribes again instead of returning `AlreadySubscribed` reveals it.
++            let mut subscribed = HashSet::new();
++
+             let mut client = loop {
+                 // In theory this loop is superfluous, because the client is created at the
+                 // beginning of the next loop before being used, however, rust compiler thinks
+@@ -678,6 +688,7 @@ impl ElectrumSession {
+                         Ok(new_client) => {
+                             client = new_client;
+                             batch_subscribe = true;
++                            subscribed.clear();
+                         }
+                         Err(e) => {
+                             warn!("cannot build client {e:?}");
+@@ -702,7 +713,28 @@ impl ElectrumSession {
+                 };
+ 
+                 let first_sync_bool = first_sync.load(Ordering::Relaxed);
+-                match syncer.sync(&client, &mut last_statuses, batch_subscribe) {
++                match syncer.sync(&client, &mut last_statuses, &mut subscribed, batch_subscribe) {
++                    Ok(sync_result) if sync_result.subscriptions_lost => {
++                        if !first_sync_bool {
++                            txs_to_notify.extend(sync_result.tx_ntfs);
++                        }
++                        // The server side is reachable, so the connection state is unchanged:
++                        // only rebuild the client to subscribe again in batches.
++                        info!("{}, rebuilding the client", Error::SubscriptionsLost);
++                        match url.build_client(proxy.as_deref(), None) {
++                            Ok(new_client) => {
++                                client = new_client;
++                                batch_subscribe = true;
++                                subscribed.clear();
++                                avoid_first_wait = true;
++                            }
++                            Err(e) => {
++                                state_updater.update_if_needed(false);
++                                warn!("cannot build client {e:?}");
++                            }
++                        }
++                        continue;
++                    }
+                     Ok(sync_result) => {
+                         batch_subscribe = false;
+                         state_updater.update_if_needed(true);
+@@ -1311,6 +1343,7 @@ impl Syncer {
+         &self,
+         client: &Client,
+         last_statuses: &mut ScriptStatuses,
++        subscribed: &mut HashSet<bitcoin::ScriptBuf>,
+         batch_subscribe: bool,
+     ) -> Result<SyncResult, Error> {
+         trace!("start sync");
+@@ -1324,16 +1357,27 @@ impl Syncer {
+         };
+         let mut updated_txs: HashMap<BETxid, BETransaction> = HashMap::new();
+         let mut synced_spent_utxos = HashSet::new();
++        let mut subscriptions_lost = false;
+ 
+         for account in accounts_values {
+-            self.sync_account(
++            match self.sync_account(
+                 &account,
+                 client,
+                 last_statuses,
++                subscribed,
+                 &mut updated_txs,
+                 &mut synced_spent_utxos,
+                 batch_subscribe,
+-            )?;
++            ) {
++                Ok(()) => {}
++                Err(Error::SubscriptionsLost) => {
++                    // `sync_account` writes to the store only when it completes, so the accounts
++                    // synced before this one keep their notifications below.
++                    subscriptions_lost = true;
++                    break;
++                }
++                Err(e) => return Err(e),
++            }
+         }
+ 
+         self.remove_recent_spent_utxos(&synced_spent_utxos)?;
+@@ -1346,6 +1390,7 @@ impl Syncer {
+         Ok(SyncResult {
+             tx_ntfs,
+             accounts: account_nums,
++            subscriptions_lost,
+         })
+     }
+ 
+@@ -1412,6 +1457,7 @@ impl Syncer {
+         account: &Account,
+         client: &Client,
+         last_statuses: &mut ScriptStatuses,
++        subscribed: &mut HashSet<bitcoin::ScriptBuf>,
+         updated_txs: &mut HashMap<BETxid, BETransaction>,
+         synced_spent_utxos: &mut HashSet<BEOutPoint>,
+         batch_subscribe: bool,
+@@ -1449,6 +1495,7 @@ impl Syncer {
+                     // the network calls we do a batch request.
+                     match client.batch_script_subscribe(b_scripts.iter().map(|s| s.as_script())) {
+                         Ok(v) => {
++                            subscribed.extend(b_scripts.iter().cloned());
+                             for (status, b_script) in v.iter().zip(b_scripts) {
+                                 if let Some(status) = status {
+                                     // First time script is subscribed, script is in at least one tx
+@@ -1474,12 +1521,17 @@ impl Syncer {
+                     // frequent one.
+                     for b_script in b_scripts {
+                         match client.script_subscribe(&b_script) {
++                            Ok(_) if subscribed.contains(&b_script) => {
++                                return Err(Error::SubscriptionsLost);
++                            }
+                             Ok(Some(status)) => {
+                                 // Subscription dropped, created a new one, script is in at least 1 tx
++                                subscribed.insert(b_script.clone());
+                                 last_statuses.insert(b_script, status);
+                             }
+                             Ok(None) => {
+                                 // Subscription dropped, created a new one, script is not in any tx
++                                subscribed.insert(b_script.clone());
+                                 if let Some(txids) = map_script_txids.get(&b_script) {
+                                     // The script has some txs in the cache, remove them
+                                     txids_to_remove.extend(txids);
+@@ -1951,4 +2003,227 @@ mod test {
+         assert!(bare_mnemonic_from_utf8(&format!("{}.", mnemonic).as_bytes()).is_err());
+         assert!(bare_mnemonic_from_utf8(b"\x00\x9f\x92\x96").is_err());
+     }
++
++    /// A plaintext Electrum server holding the history of a few scripts. It closes the connection
++    /// on the first `blockchain.transaction.get` once `drop_on_transaction_get` is set, the way
++    /// a dropped socket makes `electrum_client::Client` silently reconnect inside one call.
++    struct FakeElectrum {
++        histories: HashMap<String, Vec<(bitcoin::Txid, i32)>>,
++        txs: HashMap<bitcoin::Txid, String>,
++        pending_notifications: Vec<String>,
++        drop_on_transaction_get: bool,
++        connections: usize,
++    }
++
++    impl FakeElectrum {
++        fn status(&self, script_hash: &str) -> Option<String> {
++            let history = self.histories.get(script_hash).filter(|h| !h.is_empty())?;
++            let pairs = history.iter().map(|(txid, height)| (BETxid::Bitcoin(*txid), *height));
++            Some(account::compute_script_status(pairs).to_lower_hex_string())
++        }
++
++        fn receive(&mut self, script: &bitcoin::Script, tx: &bitcoin::Transaction) {
++            use gdk_common::electrum_client::ToElectrumScriptHash;
++            let script_hash = script.to_electrum_scripthash().to_lower_hex_string();
++            self.txs.insert(tx.compute_txid(), bitcoin::consensus::encode::serialize_hex(tx));
++            self.histories.entry(script_hash.clone()).or_default().push((tx.compute_txid(), 0));
++            let status = self.status(&script_hash);
++            self.pending_notifications.push(
++                serde_json::json!({
++                    "jsonrpc": "2.0",
++                    "method": "blockchain.scripthash.subscribe",
++                    "params": [script_hash, status],
++                })
++                .to_string(),
++            );
++        }
++    }
++
++    fn serve(state: Arc<Mutex<FakeElectrum>>) -> String {
++        use std::io::{BufRead, BufReader, Write};
++        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
++        let addr = listener.local_addr().unwrap().to_string();
++        thread::spawn(move || {
++            for stream in listener.incoming() {
++                let mut stream = stream.unwrap();
++                let state = state.clone();
++                state.lock().unwrap().connections += 1;
++                thread::spawn(move || {
++                    let reader = BufReader::new(stream.try_clone().unwrap());
++                    for line in reader.lines() {
++                        let Ok(line) = line else {
++                            return;
++                        };
++                        let req: Value = serde_json::from_str(&line).unwrap();
++                        let param = req["params"][0].as_str().unwrap_or_default().to_string();
++                        let mut state = state.lock().unwrap();
++                        let mut out = vec![];
++                        let result = match req["method"].as_str().unwrap() {
++                            "server.ping" => {
++                                out.append(&mut state.pending_notifications);
++                                Value::Null
++                            }
++                            "blockchain.scripthash.subscribe" => state.status(&param).into(),
++                            "blockchain.scripthash.get_history" => state
++                                .histories
++                                .get(&param)
++                                .into_iter()
++                                .flatten()
++                                .map(|(txid, height)| {
++                                    serde_json::json!({"tx_hash": txid, "height": height})
++                                })
++                                .collect(),
++                            "blockchain.transaction.get" => {
++                                if state.drop_on_transaction_get {
++                                    state.drop_on_transaction_get = false;
++                                    let _ = stream.shutdown(std::net::Shutdown::Both);
++                                    return;
++                                }
++                                state.txs[&bitcoin::Txid::from_str(&param).unwrap()].clone().into()
++                            }
++                            method => panic!("unexpected {}", method),
++                        };
++                        out.push(
++                            serde_json::json!({"jsonrpc": "2.0", "id": req["id"], "result": result})
++                                .to_string(),
++                        );
++                        for msg in out {
++                            stream.write_all(format!("{msg}\n").as_bytes()).unwrap();
++                        }
++                    }
++                });
++            }
++        });
++        addr
++    }
++
++    fn tx(
++        inputs: Vec<bitcoin::OutPoint>,
++        outputs: Vec<bitcoin::ScriptBuf>,
++    ) -> bitcoin::Transaction {
++        bitcoin::Transaction {
++            version: bitcoin::transaction::Version::TWO,
++            lock_time: bitcoin::absolute::LockTime::ZERO,
++            input: inputs
++                .into_iter()
++                .map(|previous_output| bitcoin::TxIn {
++                    previous_output,
++                    ..Default::default()
++                })
++                .collect(),
++            output: outputs
++                .into_iter()
++                .map(|script_pubkey| bitcoin::TxOut {
++                    value: bitcoin::Amount::from_sat(10_000),
++                    script_pubkey,
++                })
++                .collect(),
++        }
++    }
++
++    fn txids(result: &SyncResult) -> HashSet<bitcoin::Txid> {
++        result.tx_ntfs.iter().map(|ntf| ntf.txid).collect()
++    }
++
++    #[test]
++    fn subscriptions_lost_keeps_notifications_of_synced_accounts() {
++        use gdk_common::bitcoin::bip32::Xpriv;
++
++        let mut network = NetworkParameters::default();
++        network.development = true;
++        let id = network.id();
++        let master = Xpriv::new_master(bitcoin::Network::Regtest, &[7; 32]).unwrap();
++        let master_xpub = bitcoin::bip32::Xpub::from_priv(&EC, &master);
++        let store: Store = Arc::new(Mutex::new(
++            StoreMeta::new(
++                tempfile::TempDir::new().unwrap().into_path(),
++                &master_xpub.to_cipher().unwrap(),
++                id,
++            )
++            .unwrap(),
++        ));
++        let mut accounts = HashMap::new();
++        let mut first_scripts = vec![];
++        for num in [0, 1] {
++            let (_, path) = account::get_account_derivation(num, id).unwrap();
++            let xpub =
++                bitcoin::bip32::Xpub::from_priv(&EC, &master.derive_priv(&EC, &path).unwrap());
++            let account = Account::new(
++                network.clone(),
++                master.fingerprint(&EC),
++                xpub,
++                None,
++                store.clone(),
++                num,
++                true,
++            )
++            .unwrap();
++            first_scripts
++                .push(account.get_script_batch(false, 0).unwrap()[0].3.clone().into_bitcoin());
++            accounts.insert(num, account);
++        }
++        let syncer = Syncer {
++            accounts: Arc::new(RwLock::new(accounts)),
++            store,
++            master_blinding: None,
++            network,
++            recent_spent_utxos: Default::default(),
++            gap_limit: 20,
++            synced_accounts: HashSet::new(),
++            user_wants_to_sync: Arc::new(AtomicBool::new(true)),
++        };
++
++        let state = Arc::new(Mutex::new(FakeElectrum {
++            histories: HashMap::new(),
++            txs: HashMap::new(),
++            pending_notifications: vec![],
++            drop_on_transaction_get: false,
++            connections: 0,
++        }));
++        let url = ElectrumUrl::Plaintext(serve(state.clone()));
++        let mut client = url.build_client(None, None).unwrap();
++        let mut last_statuses = ScriptStatuses::new();
++        let mut subscribed = HashSet::new();
++
++        let first = syncer.sync(&client, &mut last_statuses, &mut subscribed, true).unwrap();
++        assert!(!first.subscriptions_lost);
++        assert!(first.tx_ntfs.is_empty());
++
++        // Both accounts receive a tx; the socket drops while the first synced account downloads
++        // its tx, so the client reconnects and the second account finds its subscriptions lost.
++        let funding = tx(vec![bitcoin::OutPoint::null()], vec![bitcoin::ScriptBuf::new(); 2]);
++        let received: Vec<_> = first_scripts
++            .iter()
++            .enumerate()
++            .map(|(vout, script)| {
++                let outpoint = bitcoin::OutPoint::new(funding.compute_txid(), vout as u32);
++                tx(vec![outpoint], vec![script.clone()])
++            })
++            .collect();
++        {
++            let mut state = state.lock().unwrap();
++            state.txs.insert(
++                funding.compute_txid(),
++                bitcoin::consensus::encode::serialize_hex(&funding),
++            );
++            for (script, tx) in first_scripts.iter().zip(&received) {
++                state.receive(script, tx);
++            }
++            state.drop_on_transaction_get = true;
++        }
++        client.ping().unwrap();
++
++        let lost = syncer.sync(&client, &mut last_statuses, &mut subscribed, false).unwrap();
++        assert!(lost.subscriptions_lost);
++        assert_eq!(state.lock().unwrap().connections, 2);
++        assert_eq!(lost.tx_ntfs.len(), 1);
++
++        client = url.build_client(None, None).unwrap();
++        subscribed.clear();
++        let rebuilt = syncer.sync(&client, &mut last_statuses, &mut subscribed, true).unwrap();
++        assert!(!rebuilt.subscriptions_lost);
++        assert!(txids(&lost).is_disjoint(&txids(&rebuilt)));
++        let all: HashSet<_> = txids(&lost).union(&txids(&rebuilt)).copied().collect();
++        assert_eq!(all, received.iter().map(|tx| tx.compute_txid()).collect());
++    }
+ }

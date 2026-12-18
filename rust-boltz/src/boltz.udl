@@ -1,0 +1,182 @@
+// UniFFI interface definition for Boltz swaps
+// This mirrors the Flutter boltz package API
+
+namespace boltz {
+    // Initialize the library (call once at startup)
+    void init_library();
+
+    // Generate a random keypair
+    [Throws=BoltzError]
+    KeyPair generate_keypair();
+
+    // Generate a random preimage
+    PreImage generate_preimage();
+
+    // Derive keypair from mnemonic
+    [Throws=BoltzError]
+    KeyPair derive_keypair(
+        string mnemonic,
+        string? passphrase,
+        Chain network,
+        u64 index,
+        SwapType swap_type
+    );
+};
+
+// Error types
+[Error]
+enum BoltzError {
+    "NetworkError",
+    "ApiError",
+    "InvalidInput",
+    "SigningError",
+    "BroadcastError",
+    "SwapError",
+    "SerializationError",
+};
+
+// Swap type enum
+enum SwapType {
+    "Submarine",
+    "Reverse",
+};
+
+// Network/chain enum
+enum Chain {
+    "Liquid",
+    "LiquidTestnet",
+};
+
+// Fee specification
+[Enum]
+interface TxFee {
+    Absolute(u64 sats);
+    Rate(f32 sat_per_vbyte);
+};
+
+// Key pair for swap operations
+dictionary KeyPair {
+    string secret_key;
+    string public_key;
+};
+
+// Preimage for HTLC
+dictionary PreImage {
+    string value;
+    string sha256;
+    string hash160;
+};
+
+// Swap script (serialized form)
+dictionary SwapScript {
+    string swap_type;
+    string funding_addrs;
+    string hashlock;
+    string receiver_pubkey;
+    u32 locktime;
+    string sender_pubkey;
+    string blinding_key;
+};
+
+// Result of creating a swap
+dictionary SwapCreationResult {
+    string id;
+    string invoice;
+    string script_address;
+    u64 expected_amount;
+    u64 timeout_block_height;
+    string blinding_key;
+};
+
+// Liquid-Lightning Swap
+interface LbtcLnSwap {
+    // Getters
+    string get_id();
+    SwapType get_kind();
+    Chain get_network();
+    string get_invoice();
+    u64 get_out_amount();
+    string get_script_address();
+    string get_blinding_key();
+
+    // Create a new submarine swap (L-BTC -> Lightning)
+    // User sends L-BTC, Boltz pays Lightning invoice
+    [Throws=BoltzError, Name=new_submarine]
+    constructor(
+        string mnemonic,
+        string? passphrase,
+        u64 index,
+        string invoice,
+        Chain network,
+        string electrum_url,
+        string boltz_url,
+        string? referral_id
+    );
+
+    // Create a new reverse swap (Lightning -> L-BTC)
+    // User pays Lightning invoice, receives L-BTC
+    [Throws=BoltzError, Name=new_reverse]
+    constructor(
+        string mnemonic,
+        string? passphrase,
+        u64 index,
+        u64 out_amount,
+        string? out_address,
+        Chain network,
+        string electrum_url,
+        string boltz_url,
+        string? description,
+        string? referral_id
+    );
+
+    // Recover/restore a swap from JSON
+    [Throws=BoltzError, Name=from_json]
+    constructor(string json_str);
+
+    // Serialize to JSON for storage
+    [Throws=BoltzError]
+    string to_json();
+
+    // Claim a reverse swap (cooperative or non-cooperative)
+    // Returns signed transaction hex
+    [Throws=BoltzError]
+    string claim(
+        string out_address,
+        TxFee miner_fee,
+        boolean try_cooperate
+    );
+
+    // Refund a failed submarine swap (cooperative or non-cooperative)
+    // Returns signed transaction hex
+    [Throws=BoltzError]
+    string refund(
+        string out_address,
+        TxFee miner_fee,
+        boolean try_cooperate
+    );
+
+    // Cooperative close for submarine swap (after Boltz pays invoice)
+    [Throws=BoltzError]
+    void coop_close_submarine();
+
+    // Get preimage after submarine swap completes
+    [Throws=BoltzError]
+    string get_completed_submarine_preimage();
+
+    // Broadcast transaction via local electrum
+    [Throws=BoltzError]
+    string broadcast_local(string signed_hex);
+
+    // Broadcast transaction via Boltz
+    [Throws=BoltzError]
+    string broadcast_boltz(string signed_hex);
+
+    // Estimate claim transaction size
+    [Throws=BoltzError]
+    u64 claim_tx_size(boolean is_cooperative);
+
+    // Estimate refund transaction size
+    [Throws=BoltzError]
+    u64 refund_tx_size(boolean is_cooperative);
+};
+

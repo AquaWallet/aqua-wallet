@@ -1,0 +1,54 @@
+{
+  "name": "aqua-neo-lwk",
+  "version": "0.18.0",
+  "description": "Liquid Wallet Kit (LWK) React Native bindings for AquaNeo — owned ubrn build of Blockstream lwk_bindings",
+  "private": true,
+  "main": "./src/index.tsx",
+  "module": "./src/index.tsx",
+  "react-native": "./src/index.tsx",
+  "source": "./src/index.tsx",
+  "types": "./src/index.tsx",
+  "files": [
+    "src",
+    "android",
+    "ios",
+    "cpp",
+    "*.podspec",
+    "react-native.config.js",
+    "ubrn.config.yaml",
+    "uniffi.toml",
+    "!android/src/main/jniLibs",
+    "!**/build",
+    "!**/.cxx"
+  ],
+  "scripts": {
+    "ubrn:checkout": "sh fetch-lwk.sh",
+    "ubrn:android": "ubrn build android --release --config ubrn.config.yaml --and-generate && node scripts/apply-rn82-fbjni-fix.mjs",
+    "ubrn:ios": "ubrn build ios --release --config ubrn.config.yaml --and-generate",
+    "fbjni-fix": "node scripts/apply-rn82-fbjni-fix.mjs",
+    "ubrn:clean": "rm -Rf cpp/ android/src/main/java ios/generated ios/*.xcframework src/Native* src/generated/ src/index.tsx rust_modules/"
+  },
+  "keywords": ["react-native", "lwk", "liquid", "aquaneo"],
+  "author": "JAN3",
+  "license": "MIT",
+  "dependencies": {
+    "uniffi-bindgen-react-native": "0.29.3-1"
+  },
+  "codegenConfig": {
+    "name": "RNAquaNeoLwkSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "outputDir": {
+      "ios": "ios/generated",
+      "android": "android/generated"
+    },
+    "android": {
+      "javaPackageName": "io.aquawallet.lwk"
+    },
+    "includesGeneratedCode": true
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "0.87.1"
+  }
+}

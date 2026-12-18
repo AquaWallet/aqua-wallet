@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No background: the lock screen shows the wallpaper behind its widgets. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:ignore="ContentDescription">
+    <ImageView
+        android:id="@+id/price_lock_screen_center"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center" />
+    <!-- The chart fills what the header leaves: a launcher can report more height than it gives. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+        <ImageView
+            android:id="@+id/price_lock_screen_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/price_widget_lock_screen_header_margin"
+            android:layout_marginTop="@dimen/price_widget_lock_screen_header_margin"
+            android:layout_marginEnd="@dimen/price_widget_lock_screen_header_margin"
+            android:visibility="gone" />
+        <ImageView
+            android:id="@+id/price_lock_screen_chart"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/price_widget_padding"
+            android:layout_marginTop="@dimen/price_widget_lock_screen_chart_gap"
+            android:layout_marginEnd="@dimen/price_widget_padding"
+            android:layout_marginBottom="@dimen/price_widget_padding"
+            android:scaleType="fitXY"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

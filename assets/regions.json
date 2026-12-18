@@ -1,910 +1,231 @@
-{
-  "QueryResponse": {
-    "Regions": [
-      {
-        "Name": "Afghanistan",
-        "ISO": "AF"
-      },
-      {
-        "Name": "Albania",
-        "ISO": "AL"
-      },
-      {
-        "Name": "Algeria",
-        "ISO": "DZ"
-      },
-      {
-        "Name": "American Samoa",
-        "ISO": "AS"
-      },
-      {
-        "Name": "Andorra",
-        "ISO": "AD"
-      },
-      {
-        "Name": "Angola",
-        "ISO": "AO"
-      },
-      {
-        "Name": "Anguilla",
-        "ISO": "AI"
-      },
-      {
-        "Name": "Antigua and Barbuda",
-        "ISO": "AG"
-      },
-      {
-        "Name": "Argentina",
-        "ISO": "AR"
-      },
-      {
-        "Name": "Armenia",
-        "ISO": "AM"
-      },
-      {
-        "Name": "Aruba",
-        "ISO": "AW"
-      },
-      {
-        "Name": "Australia",
-        "ISO": "AU"
-      },
-      {
-        "Name": "Austria",
-        "ISO": "AT"
-      },
-      {
-        "Name": "Azerbaijan",
-        "ISO": "AZ"
-      },
-      {
-        "Name": "Bahamas",
-        "ISO": "BS"
-      },
-      {
-        "Name": "Bahrain",
-        "ISO": "BH"
-      },
-      {
-        "Name": "Bangladesh",
-        "ISO": "BD"
-      },
-      {
-        "Name": "Barbados",
-        "ISO": "BB"
-      },
-      {
-        "Name": "Belgium",
-        "ISO": "BE"
-      },
-      {
-        "Name": "Belize",
-        "ISO": "BZ"
-      },
-      {
-        "Name": "Benin",
-        "ISO": "BJ"
-      },
-      {
-        "Name": "Bermuda",
-        "ISO": "BM"
-      },
-      {
-        "Name": "Bhutan",
-        "ISO": "BT"
-      },
-      {
-        "Name": "Bolivia",
-        "ISO": "BO"
-      },
-      {
-        "Name": "Botswana",
-        "ISO": "BW"
-      },
-      {
-        "Name": "Brazil",
-        "ISO": "BR"
-      },
-      {
-        "Name": "British Indian Ocean Territory",
-        "ISO": "IO"
-      },
-      {
-        "Name": "Brunei Darussalam",
-        "ISO": "BN"
-      },
-      {
-        "Name": "Bulgaria",
-        "ISO": "BG"
-      },
-      {
-        "Name": "Burkina Faso",
-        "ISO": "BF"
-      },
-      {
-        "Name": "Burundi",
-        "ISO": "BI"
-      },
-      {
-        "Name": "Cambodia",
-        "ISO": "KH"
-      },
-      {
-        "Name": "Cameroon",
-        "ISO": "CM"
-      },
-      {
-        "Name": "Canada",
-        "ISO": "CA"
-      },
-      {
-        "Name": "Cayman Islands",
-        "ISO": "KY"
-      },
-      {
-        "Name": "Central African Republic",
-        "ISO": "CF"
-      },
-      {
-        "Name": "Chad",
-        "ISO": "TD"
-      },
-      {
-        "Name": "Chile",
-        "ISO": "CL"
-      },
-      {
-        "Name": "China",
-        "ISO": "CN"
-      },
-      {
-        "Name": "Cocos (Keeling) Islands",
-        "ISO": "CC"
-      },
-      {
-        "Name": "Colombia",
-        "ISO": "CO"
-      },
-      {
-        "Name": "Congo",
-        "ISO": "CG"
-      },
-      {
-        "Name": "Democratic Republic of the Congo",
-        "ISO": "CD"
-      },
-      {
-        "Name": "Cook Islands",
-        "ISO": "CK"
-      },
-      {
-        "Name": "Costa Rica",
-        "ISO": "CR"
-      },
-      {
-        "Name": "Croatia",
-        "ISO": "HR"
-      },
-      {
-        "Name": "Cuba",
-        "ISO": "CU"
-      },
-      {
-        "Name": "Cyprus",
-        "ISO": "CY"
-      },
-      {
-        "Name": "Czechia",
-        "ISO": "CZ"
-      },
-      {
-        "Name": "Denmark",
-        "ISO": "DK"
-      },
-      {
-        "Name": "Dominica",
-        "ISO": "DM"
-      },
-      {
-        "Name": "Dominican Republic",
-        "ISO": "DO"
-      },
-      {
-        "Name": "Ecuador",
-        "ISO": "EC"
-      },
-      {
-        "Name": "Egypt",
-        "ISO": "EG"
-      },
-      {
-        "Name": "El Salvador",
-        "ISO": "SV"
-      },
-      {
-        "Name": "Equatorial Guinea",
-        "ISO": "GQ"
-      },
-      {
-        "Name": "Estonia",
-        "ISO": "EE"
-      },
-      {
-        "Name": "Eswatini",
-        "ISO": "SZ"
-      },
-      {
-        "Name": "Ethiopia",
-        "ISO": "ET"
-      },
-      {
-        "Name": "Falkland Islands (Malvinas)",
-        "ISO": "FK"
-      },
-      {
-        "Name": "Faroe Islands",
-        "ISO": "FO"
-      },
-      {
-        "Name": "Fiji",
-        "ISO": "FJ"
-      },
-      {
-        "Name": "Finland",
-        "ISO": "FI"
-      },
-      {
-        "Name": "France",
-        "ISO": "FR"
-      },
-      {
-        "Name": "French Guiana",
-        "ISO": "GF"
-      },
-      {
-        "Name": "French Polynesia",
-        "ISO": "PF"
-      },
-      {
-        "Name": "French Southern Territories",
-        "ISO": "TF"
-      },
-      {
-        "Name": "Gabon",
-        "ISO": "GA"
-      },
-      {
-        "Name": "Gambia",
-        "ISO": "GM"
-      },
-      {
-        "Name": "Georgia",
-        "ISO": "GE"
-      },
-      {
-        "Name": "Germany",
-        "ISO": "DE"
-      },
-      {
-        "Name": "Ghana",
-        "ISO": "GH"
-      },
-      {
-        "Name": "Gibraltar",
-        "ISO": "GI"
-      },
-      {
-        "Name": "Greece",
-        "ISO": "GR"
-      },
-      {
-        "Name": "Greenland",
-        "ISO": "GL"
-      },
-      {
-        "Name": "Grenada",
-        "ISO": "GD"
-      },
-      {
-        "Name": "Guadeloupe",
-        "ISO": "GP"
-      },
-      {
-        "Name": "Guam",
-        "ISO": "GU"
-      },
-      {
-        "Name": "Guatemala",
-        "ISO": "GT"
-      },
-      {
-        "Name": "Guernsey",
-        "ISO": "GG"
-      },
-      {
-        "Name": "Guinea",
-        "ISO": "GN"
-      },
-      {
-        "Name": "Guinea-Bissau",
-        "ISO": "GW"
-      },
-      {
-        "Name": "Guyana",
-        "ISO": "GY"
-      },
-      {
-        "Name": "Haiti",
-        "ISO": "HT"
-      },
-      {
-        "Name": "Heard Island and McDonald Islands",
-        "ISO": "HM"
-      },
-      {
-        "Name": "Holy See",
-        "ISO": "VA"
-      },
-      {
-        "Name": "Honduras",
-        "ISO": "HN"
-      },
-      {
-        "Name": "Hong Kong",
-        "ISO": "HK"
-      },
-      {
-        "Name": "Hungary",
-        "ISO": "HU"
-      },
-      {
-        "Name": "Iceland",
-        "ISO": "IS"
-      },
-      {
-        "Name": "India",
-        "ISO": "IN"
-      },
-      {
-        "Name": "Indonesia",
-        "ISO": "ID"
-      },
-      {
-        "Name": "Ireland",
-        "ISO": "IE"
-      },
-      {
-        "Name": "Isle of Man",
-        "ISO": "IM"
-      },
-      {
-        "Name": "Israel",
-        "ISO": "IL"
-      },
-      {
-        "Name": "Italy",
-        "ISO": "IT"
-      },
-      {
-        "Name": "Jamaica",
-        "ISO": "JM"
-      },
-      {
-        "Name": "Japan",
-        "ISO": "JP"
-      },
-      {
-        "Name": "Jersey",
-        "ISO": "JE"
-      },
-      {
-        "Name": "Jordan",
-        "ISO": "JO"
-      },
-      {
-        "Name": "Kazakhstan",
-        "ISO": "KZ"
-      },
-      {
-        "Name": "Kenya",
-        "ISO": "KE"
-      },
-      {
-        "Name": "Korea, Republic of",
-        "ISO": "KR"
-      },
-      {
-        "Name": "Kuwait",
-        "ISO": "KW"
-      },
-      {
-        "Name": "Kyrgyzstan",
-        "ISO": "KG"
-      },
-      {
-        "Name": "Lao People's Democratic Republic",
-        "ISO": "LA"
-      },
-      {
-        "Name": "Latvia",
-        "ISO": "LV"
-      },
-      {
-        "Name": "Lebanon",
-        "ISO": "LB"
-      },
-      {
-        "Name": "Lesotho",
-        "ISO": "LS"
-      },
-      {
-        "Name": "Liberia",
-        "ISO": "LR"
-      },
-      {
-        "Name": "Libya",
-        "ISO": "LY"
-      },
-      {
-        "Name": "Liechtenstein",
-        "ISO": "LI"
-      },
-      {
-        "Name": "Lithuania",
-        "ISO": "LT"
-      },
-      {
-        "Name": "Luxembourg",
-        "ISO": "LU"
-      },
-      {
-        "Name": "Macao",
-        "ISO": "MO"
-      },
-      {
-        "Name": "Madagascar",
-        "ISO": "MG"
-      },
-      {
-        "Name": "Malawi",
-        "ISO": "MW"
-      },
-      {
-        "Name": "Malaysia",
-        "ISO": "MY"
-      },
-      {
-        "Name": "Maldives",
-        "ISO": "MV"
-      },
-      {
-        "Name": "Mali",
-        "ISO": "ML"
-      },
-      {
-        "Name": "Malta",
-        "ISO": "MT"
-      },
-      {
-        "Name": "Marshall Islands",
-        "ISO": "MH"
-      },
-      {
-        "Name": "Martinique",
-        "ISO": "MQ"
-      },
-      {
-        "Name": "Mauritania",
-        "ISO": "MR"
-      },
-      {
-        "Name": "Mauritius",
-        "ISO": "MU"
-      },
-      {
-        "Name": "Mayotte",
-        "ISO": "YT"
-      },
-      {
-        "Name": "Mexico",
-        "ISO": "MX"
-      },
-      {
-        "Name": "Micronesia (Federated States of)",
-        "ISO": "FM"
-      },
-      {
-        "Name": "Moldova, Republic of",
-        "ISO": "MD"
-      },
-      {
-        "Name": "Monaco",
-        "ISO": "MC"
-      },
-      {
-        "Name": "Mongolia",
-        "ISO": "MN"
-      },
-      {
-        "Name": "Montenegro",
-        "ISO": "ME"
-      },
-      {
-        "Name": "Montserrat",
-        "ISO": "MS"
-      },
-      {
-        "Name": "Morocco",
-        "ISO": "MA"
-      },
-      {
-        "Name": "Mozambique",
-        "ISO": "MZ"
-      },
-      {
-        "Name": "Myanmar",
-        "ISO": "MM"
-      },
-      {
-        "Name": "Namibia",
-        "ISO": "NA"
-      },
-      {
-        "Name": "Nauru",
-        "ISO": "NR"
-      },
-      {
-        "Name": "Nepal",
-        "ISO": "NP"
-      },
-      {
-        "Name": "Netherlands",
-        "ISO": "NL"
-      },
-      {
-        "Name": "New Caledonia",
-        "ISO": "NC"
-      },
-      {
-        "Name": "New Zealand",
-        "ISO": "NZ"
-      },
-      {
-        "Name": "Nicaragua",
-        "ISO": "NI"
-      },
-      {
-        "Name": "Niger",
-        "ISO": "NE"
-      },
-      {
-        "Name": "Nigeria",
-        "ISO": "NG"
-      },
-      {
-        "Name": "Niue",
-        "ISO": "NU"
-      },
-      {
-        "Name": "Norfolk Island",
-        "ISO": "NF"
-      },
-      {
-        "Name": "North Macedonia",
-        "ISO": "MK"
-      },
-      {
-        "Name": "Northern Mariana Islands",
-        "ISO": "MP"
-      },
-      {
-        "Name": "Norway",
-        "ISO": "NO"
-      },
-      {
-        "Name": "Oman",
-        "ISO": "OM"
-      },
-      {
-        "Name": "Pakistan",
-        "ISO": "PK"
-      },
-      {
-        "Name": "Palau",
-        "ISO": "PW"
-      },
-      {
-        "Name": "Panama",
-        "ISO": "PA"
-      },
-      {
-        "Name": "Papua New Guinea",
-        "ISO": "PG"
-      },
-      {
-        "Name": "Paraguay",
-        "ISO": "PY"
-      },
-      {
-        "Name": "Peru",
-        "ISO": "PE"
-      },
-      {
-        "Name": "Philippines",
-        "ISO": "PH"
-      },
-      {
-        "Name": "Pitcairn",
-        "ISO": "PN"
-      },
-      {
-        "Name": "Poland",
-        "ISO": "PL"
-      },
-      {
-        "Name": "Portugal",
-        "ISO": "PT"
-      },
-      {
-        "Name": "Puerto Rico",
-        "ISO": "PR"
-      },
-      {
-        "Name": "Qatar",
-        "ISO": "QA"
-      },
-      {
-        "Name": "Réunion",
-        "ISO": "RE"
-      },
-      {
-        "Name": "Romania",
-        "ISO": "RO"
-      },
-      {
-        "Name": "Rwanda",
-        "ISO": "RW"
-      },
-      {
-        "Name": "Saint Barthélemy",
-        "ISO": "BL"
-      },
-      {
-        "Name": "Saint Helena, Ascension and Tristan da Cunha",
-        "ISO": "SH"
-      },
-      {
-        "Name": "Saint Kitts and Nevis",
-        "ISO": "KN"
-      },
-      {
-        "Name": "Saint Lucia",
-        "ISO": "LC"
-      },
-      {
-        "Name": "Saint Martin (French part)",
-        "ISO": "MF"
-      },
-      {
-        "Name": "Saint Pierre and Miquelon",
-        "ISO": "PM"
-      },
-      {
-        "Name": "Saint Vincent and the Grenadines",
-        "ISO": "VC"
-      },
-      {
-        "Name": "Samoa",
-        "ISO": "WS"
-      },
-      {
-        "Name": "San Marino",
-        "ISO": "SM"
-      },
-      {
-        "Name": "Sao Tome and Principe",
-        "ISO": "ST"
-      },
-      {
-        "Name": "Saudi Arabia",
-        "ISO": "SA"
-      },
-      {
-        "Name": "Senegal",
-        "ISO": "SN"
-      },
-      {
-        "Name": "Serbia",
-        "ISO": "RS"
-      },
-      {
-        "Name": "Seychelles",
-        "ISO": "SC"
-      },
-      {
-        "Name": "Sierra Leone",
-        "ISO": "SL"
-      },
-      {
-        "Name": "Singapore",
-        "ISO": "SG"
-      },
-      {
-        "Name": "Sint Maarten (Dutch part)",
-        "ISO": "SX"
-      },
-      {
-        "Name": "Slovakia",
-        "ISO": "SK"
-      },
-      {
-        "Name": "Slovenia",
-        "ISO": "SI"
-      },
-      {
-        "Name": "Solomon Islands",
-        "ISO": "SB"
-      },
-      {
-        "Name": "Somalia",
-        "ISO": "SO"
-      },
-      {
-        "Name": "South Africa",
-        "ISO": "ZA"
-      },
-      {
-        "Name": "South Georgia and the South Sandwich Islands",
-        "ISO": "GS"
-      },
-      {
-        "Name": "South Sudan",
-        "ISO": "SS"
-      },
-      {
-        "Name": "Spain",
-        "ISO": "ES"
-      },
-      {
-        "Name": "Sri Lanka",
-        "ISO": "LK"
-      },
-      {
-        "Name": "Sudan",
-        "ISO": "SD"
-      },
-      {
-        "Name": "Suriname",
-        "ISO": "SR"
-      },
-      {
-        "Name": "Svalbard and Jan Mayen",
-        "ISO": "SJ"
-      },
-      {
-        "Name": "Sweden",
-        "ISO": "SE"
-      },
-      {
-        "Name": "Switzerland",
-        "ISO": "CH"
-      },
-      {
-        "Name": "Taiwan",
-        "ISO": "TW"
-      },
-      {
-        "Name": "Tajikistan",
-        "ISO": "TJ"
-      },
-      {
-        "Name": "Tanzania, United Republic of",
-        "ISO": "TZ"
-      },
-      {
-        "Name": "Thailand",
-        "ISO": "TH"
-      },
-      {
-        "Name": "Timor-Leste",
-        "ISO": "TL"
-      },
-      {
-        "Name": "Togo",
-        "ISO": "TG"
-      },
-      {
-        "Name": "Tokelau",
-        "ISO": "TK"
-      },
-      {
-        "Name": "Tonga",
-        "ISO": "TO"
-      },
-      {
-        "Name": "Trinidad and Tobago",
-        "ISO": "TT"
-      },
-      {
-        "Name": "Tunisia",
-        "ISO": "TN"
-      },
-      {
-        "Name": "Turkey",
-        "ISO": "TR"
-      },
-      {
-        "Name": "Turkmenistan",
-        "ISO": "TM"
-      },
-      {
-        "Name": "Turks and Caicos Islands",
-        "ISO": "TC"
-      },
-      {
-        "Name": "Tuvalu",
-        "ISO": "TV"
-      },
-      {
-        "Name": "Uganda",
-        "ISO": "UG"
-      },
-      {
-        "Name": "Ukraine",
-        "ISO": "UA"
-      },
-      {
-        "Name": "United Arab Emirates",
-        "ISO": "AE"
-      },
-      {
-        "Name": "United Kingdom of Great Britain and Northern Ireland",
-        "ISO": "GB"
-      },
-      {
-        "Name": "United States of America",
-        "ISO": "US"
-      },
-      {
-        "Name": "Uruguay",
-        "ISO": "UY"
-      },
-      {
-        "Name": "Uzbekistan",
-        "ISO": "UZ"
-      },
-      {
-        "Name": "Vanuatu",
-        "ISO": "VU"
-      },
-      {
-        "Name": "Vietnam",
-        "ISO": "VN"
-      },
-      {
-        "Name": "Virgin Islands (British)",
-        "ISO": "VG"
-      },
-      {
-        "Name": "Virgin Islands (U.S.)",
-        "ISO": "VI"
-      },
-      {
-        "Name": "Wallis and Futuna",
-        "ISO": "WF"
-      },
-      {
-        "Name": "Western Sahara",
-        "ISO": "EH"
-      },
-      {
-        "Name": "Zambia",
-        "ISO": "ZM"
-      },
-      {
-        "Name": "Zimbabwe",
-        "ISO": "ZW"
-      }
-    ]
-  }
-}
+[
+  { "name": "Afghanistan", "iso": "AF" },
+  { "name": "Albania", "iso": "AL" },
+  { "name": "Algeria", "iso": "DZ" },
+  { "name": "American Samoa", "iso": "AS" },
+  { "name": "Andorra", "iso": "AD" },
+  { "name": "Angola", "iso": "AO" },
+  { "name": "Antarctica", "iso": "AQ" },
+  { "name": "Anguilla", "iso": "AI" },
+  { "name": "Antigua and Barbuda", "iso": "AG" },
+  { "name": "Argentina", "iso": "AR" },
+  { "name": "Armenia", "iso": "AM" },
+  { "name": "Aruba", "iso": "AW" },
+  { "name": "Australia", "iso": "AU" },
+  { "name": "Austria", "iso": "AT" },
+  { "name": "Azerbaijan", "iso": "AZ" },
+  { "name": "Bahamas", "iso": "BS" },
+  { "name": "Bahrain", "iso": "BH" },
+  { "name": "Bangladesh", "iso": "BD" },
+  { "name": "Barbados", "iso": "BB" },
+  { "name": "Belgium", "iso": "BE" },
+  { "name": "Belize", "iso": "BZ" },
+  { "name": "Benin", "iso": "BJ" },
+  { "name": "Bermuda", "iso": "BM" },
+  { "name": "Bhutan", "iso": "BT" },
+  { "name": "Bolivia", "iso": "BO" },
+  { "name": "Botswana", "iso": "BW" },
+  { "name": "Brazil", "iso": "BR" },
+  { "name": "British Indian Ocean Territory", "iso": "IO" },
+  { "name": "Brunei Darussalam", "iso": "BN" },
+  { "name": "Bulgaria", "iso": "BG" },
+  { "name": "Burkina Faso", "iso": "BF" },
+  { "name": "Burundi", "iso": "BI" },
+  { "name": "Cambodia", "iso": "KH" },
+  { "name": "Cameroon", "iso": "CM" },
+  { "name": "Canada", "iso": "CA" },
+  { "name": "Cayman Islands", "iso": "KY" },
+  { "name": "Central African Republic", "iso": "CF" },
+  { "name": "Chad", "iso": "TD" },
+  { "name": "Chile", "iso": "CL" },
+  { "name": "China", "iso": "CN" },
+  { "name": "Cocos (Keeling) Islands", "iso": "CC" },
+  { "name": "Colombia", "iso": "CO" },
+  { "name": "Congo", "iso": "CG" },
+  { "name": "Democratic Republic of the Congo", "iso": "CD" },
+  { "name": "Cook Islands", "iso": "CK" },
+  { "name": "Costa Rica", "iso": "CR" },
+  { "name": "Croatia", "iso": "HR" },
+  { "name": "Cuba", "iso": "CU" },
+  { "name": "Cyprus", "iso": "CY" },
+  { "name": "Czechia", "iso": "CZ" },
+  { "name": "Denmark", "iso": "DK" },
+  { "name": "Dominica", "iso": "DM" },
+  { "name": "Dominican Republic", "iso": "DO" },
+  { "name": "Ecuador", "iso": "EC" },
+  { "name": "Egypt", "iso": "EG" },
+  { "name": "El Salvador", "iso": "SV" },
+  { "name": "Equatorial Guinea", "iso": "GQ" },
+  { "name": "Estonia", "iso": "EE" },
+  { "name": "Eswatini", "iso": "SZ" },
+  { "name": "Ethiopia", "iso": "ET" },
+  { "name": "Falkland Islands (Malvinas)", "iso": "FK" },
+  { "name": "Faroe Islands", "iso": "FO" },
+  { "name": "Fiji", "iso": "FJ" },
+  { "name": "Finland", "iso": "FI" },
+  { "name": "France", "iso": "FR" },
+  { "name": "French Guiana", "iso": "GF" },
+  { "name": "French Polynesia", "iso": "PF" },
+  { "name": "French Southern Territories", "iso": "TF" },
+  { "name": "Gabon", "iso": "GA" },
+  { "name": "Gambia", "iso": "GM" },
+  { "name": "Georgia", "iso": "GE" },
+  { "name": "Germany", "iso": "DE" },
+  { "name": "Ghana", "iso": "GH" },
+  { "name": "Gibraltar", "iso": "GI" },
+  { "name": "Greece", "iso": "GR" },
+  { "name": "Greenland", "iso": "GL" },
+  { "name": "Grenada", "iso": "GD" },
+  { "name": "Guadeloupe", "iso": "GP" },
+  { "name": "Guam", "iso": "GU" },
+  { "name": "Guatemala", "iso": "GT" },
+  { "name": "Guernsey", "iso": "GG" },
+  { "name": "Guinea", "iso": "GN" },
+  { "name": "Guinea-Bissau", "iso": "GW" },
+  { "name": "Guyana", "iso": "GY" },
+  { "name": "Haiti", "iso": "HT" },
+  { "name": "Heard Island and McDonald Islands", "iso": "HM" },
+  { "name": "Holy See", "iso": "VA" },
+  { "name": "Honduras", "iso": "HN" },
+  { "name": "Hong Kong", "iso": "HK" },
+  { "name": "Hungary", "iso": "HU" },
+  { "name": "Iceland", "iso": "IS" },
+  { "name": "India", "iso": "IN" },
+  { "name": "Indonesia", "iso": "ID" },
+  { "name": "Ireland", "iso": "IE" },
+  { "name": "Isle of Man", "iso": "IM" },
+  { "name": "Israel", "iso": "IL" },
+  { "name": "Italy", "iso": "IT" },
+  { "name": "Jamaica", "iso": "JM" },
+  { "name": "Japan", "iso": "JP" },
+  { "name": "Jersey", "iso": "JE" },
+  { "name": "Jordan", "iso": "JO" },
+  { "name": "Kazakhstan", "iso": "KZ" },
+  { "name": "Kenya", "iso": "KE" },
+  { "name": "Korea, Republic of", "iso": "KR" },
+  { "name": "Kuwait", "iso": "KW" },
+  { "name": "Kyrgyzstan", "iso": "KG" },
+  { "name": "Lao People's Democratic Republic", "iso": "LA" },
+  { "name": "Latvia", "iso": "LV" },
+  { "name": "Lebanon", "iso": "LB" },
+  { "name": "Lesotho", "iso": "LS" },
+  { "name": "Liberia", "iso": "LR" },
+  { "name": "Libya", "iso": "LY" },
+  { "name": "Liechtenstein", "iso": "LI" },
+  { "name": "Lithuania", "iso": "LT" },
+  { "name": "Luna", "iso": "LN" },
+  { "name": "Luxembourg", "iso": "LU" },
+  { "name": "Macao", "iso": "MO" },
+  { "name": "Madagascar", "iso": "MG" },
+  { "name": "Malawi", "iso": "MW" },
+  { "name": "Malaysia", "iso": "MY" },
+  { "name": "Maldives", "iso": "MV" },
+  { "name": "Mali", "iso": "ML" },
+  { "name": "Malta", "iso": "MT" },
+  { "name": "Marshall Islands", "iso": "MH" },
+  { "name": "Mars", "iso": "XM" },
+  { "name": "Martinique", "iso": "MQ" },
+  { "name": "Mauritania", "iso": "MR" },
+  { "name": "Mauritius", "iso": "MU" },
+  { "name": "Mayotte", "iso": "YT" },
+  { "name": "Mexico", "iso": "MX" },
+  { "name": "Micronesia (Federated States of)", "iso": "FM" },
+  { "name": "Moldova, Republic of", "iso": "MD" },
+  { "name": "Monaco", "iso": "MC" },
+  { "name": "Mongolia", "iso": "MN" },
+  { "name": "Montenegro", "iso": "ME" },
+  { "name": "Montserrat", "iso": "MS" },
+  { "name": "Morocco", "iso": "MA" },
+  { "name": "Mozambique", "iso": "MZ" },
+  { "name": "Myanmar", "iso": "MM" },
+  { "name": "Namibia", "iso": "NA" },
+  { "name": "Nauru", "iso": "NR" },
+  { "name": "Nepal", "iso": "NP" },
+  { "name": "Netherlands", "iso": "NL" },
+  { "name": "New Caledonia", "iso": "NC" },
+  { "name": "New Zealand", "iso": "NZ" },
+  { "name": "Nicaragua", "iso": "NI" },
+  { "name": "Niger", "iso": "NE" },
+  { "name": "Nigeria", "iso": "NG" },
+  { "name": "Niue", "iso": "NU" },
+  { "name": "Norfolk Island", "iso": "NF" },
+  { "name": "North Macedonia", "iso": "MK" },
+  { "name": "Northern Mariana Islands", "iso": "MP" },
+  { "name": "Norway", "iso": "NO" },
+  { "name": "Oman", "iso": "OM" },
+  { "name": "Pakistan", "iso": "PK" },
+  { "name": "Palau", "iso": "PW" },
+  { "name": "Panama", "iso": "PA" },
+  { "name": "Papua New Guinea", "iso": "PG" },
+  { "name": "Paraguay", "iso": "PY" },
+  { "name": "Peru", "iso": "PE" },
+  { "name": "Philippines", "iso": "PH" },
+  { "name": "Pitcairn", "iso": "PN" },
+  { "name": "Poland", "iso": "PL" },
+  { "name": "Portugal", "iso": "PT" },
+  { "name": "Puerto Rico", "iso": "PR" },
+  { "name": "Qatar", "iso": "QA" },
+  { "name": "Réunion", "iso": "RE" },
+  { "name": "Romania", "iso": "RO" },
+  { "name": "Rwanda", "iso": "RW" },
+  { "name": "Saint Barthélemy", "iso": "BL" },
+  { "name": "Saint Helena, Ascension and Tristan da Cunha", "iso": "SH" },
+  { "name": "Saint Kitts and Nevis", "iso": "KN" },
+  { "name": "Saint Lucia", "iso": "LC" },
+  { "name": "Saint Martin (French part)", "iso": "MF" },
+  { "name": "Saint Pierre and Miquelon", "iso": "PM" },
+  { "name": "Saint Vincent and the Grenadines", "iso": "VC" },
+  { "name": "Samoa", "iso": "WS" },
+  { "name": "San Marino", "iso": "SM" },
+  { "name": "Sao Tome and Principe", "iso": "ST" },
+  { "name": "Saudi Arabia", "iso": "SA" },
+  { "name": "Senegal", "iso": "SN" },
+  { "name": "Serbia", "iso": "RS" },
+  { "name": "Seychelles", "iso": "SC" },
+  { "name": "Sierra Leone", "iso": "SL" },
+  { "name": "Singapore", "iso": "SG" },
+  { "name": "Sint Maarten (Dutch part)", "iso": "SX" },
+  { "name": "Slovakia", "iso": "SK" },
+  { "name": "Slovenia", "iso": "SI" },
+  { "name": "Solomon Islands", "iso": "SB" },
+  { "name": "Somalia", "iso": "SO" },
+  { "name": "South Africa", "iso": "ZA" },
+  { "name": "South Georgia and the South Sandwich Islands", "iso": "GS" },
+  { "name": "South Sudan", "iso": "SS" },
+  { "name": "Spain", "iso": "ES" },
+  { "name": "Sri Lanka", "iso": "LK" },
+  { "name": "Sudan", "iso": "SD" },
+  { "name": "Suriname", "iso": "SR" },
+  { "name": "Svalbard and Jan Mayen", "iso": "SJ" },
+  { "name": "Sweden", "iso": "SE" },
+  { "name": "Switzerland", "iso": "CH" },
+  { "name": "Taiwan", "iso": "TW" },
+  { "name": "Tajikistan", "iso": "TJ" },
+  { "name": "Tanzania, United Republic of", "iso": "TZ" },
+  { "name": "Thailand", "iso": "TH" },
+  { "name": "Timor-Leste", "iso": "TL" },
+  { "name": "Togo", "iso": "TG" },
+  { "name": "Tokelau", "iso": "TK" },
+  { "name": "Tonga", "iso": "TO" },
+  { "name": "Trinidad and Tobago", "iso": "TT" },
+  { "name": "Tunisia", "iso": "TN" },
+  { "name": "Türkiye", "iso": "TR" },
+  { "name": "Turkmenistan", "iso": "TM" },
+  { "name": "Turks and Caicos Islands", "iso": "TC" },
+  { "name": "Tuvalu", "iso": "TV" },
+  { "name": "Uganda", "iso": "UG" },
+  { "name": "Ukraine", "iso": "UA" },
+  { "name": "United Arab Emirates", "iso": "AE" },
+  { "name": "United Kingdom", "iso": "GB" },
+  { "name": "United States", "iso": "US" },
+  { "name": "Uruguay", "iso": "UY" },
+  { "name": "Uzbekistan", "iso": "UZ" },
+  { "name": "Vanuatu", "iso": "VU" },
+  { "name": "Vietnam", "iso": "VN" },
+  { "name": "Virgin Islands (British)", "iso": "VG" },
+  { "name": "Virgin Islands (U.S.)", "iso": "VI" },
+  { "name": "Wallis and Futuna", "iso": "WF" },
+  { "name": "Western Sahara", "iso": "EH" },
+  { "name": "Zambia", "iso": "ZM" },
+  { "name": "Zimbabwe", "iso": "ZW" }
+]

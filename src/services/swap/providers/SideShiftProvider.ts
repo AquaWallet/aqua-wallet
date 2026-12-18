@@ -1,0 +1,588 @@
+/**
+ * SideShift Provider
+ *
+ * Provider for SideShift cross-chain swaps (alt-USDt → L-USDt).
+ * Supports both variable-rate (receive flow) and fixed-rate (send flow) orders.
+ *
+ * SideShift handles:
+ * - Cross-chain swaps: External USDT (ETH, TRON, BSC, Solana, Polygon) → L-USDT
+ * - Other cross-chain conversions to Liquid assets
+ *
+ * SideShift is a variable-rate provider: the user does NOT need to specify
+ * an amount before creating a receive order (needsAmountForReceive = false).
+ *
+ * API Documentation: https://sideshift.ai/api
+ */
+
+import {
+  SwapQuote,
+  SwapOrder,
+  SwapType,
+  SwapFlowState,
+  SwapOrderStatus,
+  SwapOrderErrorMessage,
+  ServiceType,
+  OrderType,
+  GetQuoteParams,
+} from '../types';
+import { SwapProviderError, SwapProviderErrorCode, withCrossChainErrorHandling } from '../errors';
+import { readProviderLimitRange } from '../crossChainProviderSelection';
+import { BaseSwapProvider } from './SwapProviderInterface';
+import type { CrossChainSwapProvider, ProviderAvailability } from './SwapProviderInterface';
+import { TtlCache, type TtlCacheEntry } from '../../../utils/TtlCache';
+import { swapOrderStorage } from '../SwapOrderStorage';
+import {
+  getSideShiftClient,
+  SideShiftHttpError,
+  SIDESHIFT_CONFIG,
+  toSideShiftAssetId,
+  toSideShiftDecimal,
+  fromSideShiftDecimal,
+  mapSideShiftStatus,
+  isSideShiftFinalStatus,
+} from '../sideshift';
+import type { SideShiftClient } from '../sideshift';
+import { Asset, AssetId } from '../../wallet/types';
+import { logger } from '../../../utils/logger';
+
+const LOG_TAG = 'SideShiftProvider';
+
+// Maximum polling duration before giving up (24 hours)
+const MAX_POLL_DURATION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Active polling entry
+ */
+interface PollingEntry {
+  intervalId: ReturnType<typeof setInterval>;
+  startedAt: number;
+}
+
+/** `quote.providerData` shape getQuote writes and executeSwap reads back. */
+interface SideShiftQuoteProviderData {
+  serviceType: ServiceType.SIDESHIFT;
+  feePercent: number;
+  sideShiftQuoteId?: string;
+  sideShiftQuoteExpiresAt?: number;
+}
+
+/** `order.providerData` shape executeSwap's result carries for UI display. */
+interface SideShiftOrderProviderData {
+  serviceType: ServiceType.SIDESHIFT;
+  depositMin: number;
+  depositMax: number;
+  settleCoinNetworkFee?: number;
+}
+
+export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwapProvider {
+  readonly name = 'SideShift';
+
+  /** SideShift does NOT require amount for receive orders (variable-rate) */
+  readonly needsAmountForReceive = false;
+
+  private client: SideShiftClient;
+  private activePolling = new Map<string, PollingEntry>();
+
+  private readonly availability = new TtlCache<'permissions', ProviderAvailability>();
+  /**
+   * A failed check is still cached, or a rate-limiting API gets hammered by every caller —
+   * but only briefly, so a moment offline can't outlive the connection coming back.
+   */
+  private static readonly AVAILABILITY_TTL_MS: Record<ProviderAvailability, number> = {
+    allowed: 5 * 60 * 1000,
+    blocked: 5 * 60 * 1000,
+    unknown: 15 * 1000,
+  };
+
+  constructor() {
+    super();
+    this.client = getSideShiftClient();
+    logger.log(LOG_TAG, 'Created');
+  }
+
+  /**
+   * Initialize provider
+   */
+  initialize(): void {
+    this.ready = true;
+    logger.log(LOG_TAG, 'Initialized');
+  }
+
+  // ============================================
+  // PERMISSIONS
+  // ============================================
+
+  async checkAvailability(): Promise<ProviderAvailability> {
+    return this.availability.get('permissions', () => this.requestAvailability());
+  }
+
+  private async requestAvailability(): Promise<TtlCacheEntry<ProviderAvailability>> {
+    let value: ProviderAvailability;
+
+    try {
+      const { createShift } = await this.client.checkPermissions();
+      value = createShift ? 'allowed' : 'blocked';
+      logger.log(LOG_TAG, `Availability check: createShift=${createShift}`);
+    } catch (error) {
+      value = 'unknown';
+      logger.warn(LOG_TAG, 'Availability check failed, SideShift status unknown', error);
+    }
+
+    return { value, ttlMs: SideShiftProvider.AVAILABILITY_TTL_MS[value] };
+  }
+
+  // ============================================
+  // QUOTE
+  // ============================================
+
+  async getQuote(params: GetQuoteParams): Promise<SwapQuote> {
+    const { sendAsset, receiveAsset, sendAmount, senderPaysFees = false, mode = 'fixed' } = params;
+    logger.log(
+      LOG_TAG,
+      `getQuote: ${sendAsset.ticker} → ${receiveAsset.ticker}, amount=${sendAmount}, senderPaysFees=${senderPaysFees}, mode=${mode}`,
+    );
+
+    return withCrossChainErrorHandling({ provider: this.name, operation: 'quote' }, async () => {
+      // Map assets to SideShift IDs
+      const fromSideShift = toSideShiftAssetId(sendAsset.id);
+      const toSideShift = toSideShiftAssetId(receiveAsset.id);
+
+      // Get pair info (rate + limits)
+      const pairInfo = await this.client.getPairInfo(fromSideShift.id, toSideShift.id);
+
+      const rate = parseFloat(pairInfo.rate);
+      const { minAmount, maxAmount } = readProviderLimitRange({
+        provider: this.name,
+        minAmount: fromSideShiftDecimal(pairInfo.min, sendAsset),
+        maxAmount: fromSideShiftDecimal(pairInfo.max, sendAsset),
+      });
+
+      // Calculate service fee estimate from pair rate
+      let serviceFee =
+        sendAmount > 0 ? Math.round((sendAmount * SIDESHIFT_CONFIG.serviceFeePercent) / 100) : 0;
+
+      // Fixed mode with an amount: request a quote to lock the rate and use the API's
+      // settleAmount as the receive amount. Without a quote, executeSwap opens a variable shift.
+      let quoteId: string | undefined;
+      let quoteExpiresAt: number | undefined;
+      let receiveAmount = 0;
+      let quoteSendAmount = sendAmount;
+
+      // The quote rate (from fixed-rate quote) is preferred over the pair rate
+      // because it's the locked rate the user will actually get.
+      let quoteRate: number | undefined;
+
+      // Pre-flight validation in both modes: reject amounts outside provider limits.
+      // Skip when senderPaysFees because sendAmount is a settle amount — comparing
+      // against deposit limits is incorrect. The API returns errors the caller handles.
+      if (sendAmount > 0 && !senderPaysFees) {
+        if (sendAmount < minAmount) {
+          throw new SwapProviderError({
+            code: SwapProviderErrorCode.BELOW_MINIMUM,
+            message: 'Amount below minimum',
+            asset: sendAsset,
+            minAmount,
+          });
+        }
+        if (sendAmount > maxAmount) {
+          throw new SwapProviderError({
+            code: SwapProviderErrorCode.ABOVE_MAXIMUM,
+            message: 'Amount above maximum',
+            asset: sendAsset,
+            maxAmount,
+          });
+        }
+      }
+
+      if (sendAmount > 0 && mode === 'fixed') {
+        // Request fixed-rate quote — failures propagate to caller.
+        // No fallback to pair-rate estimate (silently degrading from
+        // fixed-rate to variable-rate masks errors).
+        //
+        // When senderPaysFees: sendAmount is what the recipient should receive (settle),
+        // so we pass settleAmount and let the API calculate the higher depositAmount.
+        // When !senderPaysFees: sendAmount is the deposit, fees deducted from recipient.
+        const quoteResponse = await this.client.requestQuote({
+          depositCoin: fromSideShift.coin,
+          depositNetwork: fromSideShift.network,
+          settleCoin: toSideShift.coin,
+          settleNetwork: toSideShift.network,
+          affiliateId: SIDESHIFT_CONFIG.affiliateId,
+          ...(senderPaysFees
+            ? { settleAmount: toSideShiftDecimal(sendAmount, receiveAsset) }
+            : { depositAmount: toSideShiftDecimal(sendAmount, sendAsset) }),
+        });
+        quoteId = quoteResponse.id;
+        quoteExpiresAt = new Date(quoteResponse.expiresAt).getTime();
+        quoteRate = parseFloat(quoteResponse.rate);
+
+        if (senderPaysFees) {
+          // sendAmount = what recipient gets (exact settle amount)
+          // depositAmount from API = what sender must deposit (higher)
+          quoteSendAmount = fromSideShiftDecimal(quoteResponse.depositAmount, sendAsset);
+          receiveAmount = sendAmount;
+          serviceFee = Math.max(0, quoteSendAmount - receiveAmount);
+          logger.log(
+            LOG_TAG,
+            `Fixed-rate quote (senderPaysFees): ${quoteId}, depositAmount=${quoteResponse.depositAmount}, settleAmount=${sendAmount}`,
+          );
+        } else {
+          receiveAmount = fromSideShiftDecimal(quoteResponse.settleAmount, receiveAsset);
+          // For fixed-rate orders, serviceFee = total cost (service + network + spread):
+          // depositAmount - settleAmount
+          serviceFee = Math.max(0, sendAmount - receiveAmount);
+          logger.log(
+            LOG_TAG,
+            `Fixed-rate quote obtained: ${quoteId}, settleAmount=${quoteResponse.settleAmount}`,
+          );
+        }
+      }
+
+      return {
+        id: this.generateQuoteId(),
+        type: SwapType.CROSS_CHAIN_SWAP,
+        sendAsset,
+        receiveAsset,
+        sendAmount: quoteSendAmount,
+        receiveAmount,
+        exchangeRate: quoteRate ?? rate,
+        networkFee: 0,
+        serviceFee,
+        minAmount,
+        maxAmount,
+        expiresAt: quoteExpiresAt ?? Date.now() + 30 * 60 * 1000, // 30 minutes fallback
+        providerData: {
+          serviceType: ServiceType.SIDESHIFT,
+          feePercent: SIDESHIFT_CONFIG.serviceFeePercent,
+          ...(quoteId && { sideShiftQuoteId: quoteId }),
+          ...(quoteExpiresAt && { sideShiftQuoteExpiresAt: quoteExpiresAt }),
+        } satisfies SideShiftQuoteProviderData,
+      };
+    });
+  }
+
+  // ============================================
+  // SWAP EXECUTION
+  // ============================================
+
+  async executeSwap(order: SwapOrder): Promise<SwapOrder> {
+    const sendAssetId = order.quote.sendAsset.id;
+    const settleAddress = order.settleAddress;
+    logger.log(LOG_TAG, `executeSwap: orderId=${order.id}, sendAsset=${sendAssetId}`);
+
+    return withCrossChainErrorHandling(
+      { provider: this.name, operation: 'orderCreation' },
+      async () => {
+        // Flow for cross-chain to Liquid:
+        // 1. POST /shifts/fixed or /shifts/variable - Create shift
+        // 2. Receive deposit address for source chain (e.g., ETH USDT address)
+        // 3. User deposits to that address (external wallet or integrated)
+        // 4. Poll GET /shifts/{id} for status updates
+        // 5. SideShift sends L-USDT to our Liquid address
+        //
+        // Status flow:
+        // - waiting: Waiting for deposit
+        // - pending: Deposit detected, processing
+        // - settling: Sending to destination
+        // - settled: Complete
+        // - refund/expired: Failed states
+
+        if (!settleAddress) {
+          throw new SwapProviderError({
+            code: SwapProviderErrorCode.INVALID_ADDRESS,
+            message: 'Settle address is required',
+          });
+        }
+
+        // Map assets to SideShift IDs
+        const fromSideShift = toSideShiftAssetId(order.quote.sendAsset.id);
+        const toSideShift = toSideShiftAssetId(order.quote.receiveAsset.id);
+
+        // Check if we have a fixed-rate quote
+        const quoteProviderData = order.quote.providerData as
+          | SideShiftQuoteProviderData
+          | undefined;
+        const quoteId = quoteProviderData?.sideShiftQuoteId;
+        const quoteExpiresAt = quoteProviderData?.sideShiftQuoteExpiresAt;
+
+        let depositAddress: string;
+        let serviceOrderId: string;
+        let expiresAt: number;
+        let depositMin: number;
+        let depositMax: number;
+        let orderType: OrderType;
+        let settleCoinNetworkFee: number | undefined;
+
+        // Determine order type: fixed-rate (with valid quote), variable-rate (no quote), or expired (throw)
+        const hasFixedQuote = !!(quoteId && quoteExpiresAt);
+        if (hasFixedQuote) {
+          const now = Date.now();
+          if (quoteExpiresAt - now <= SIDESHIFT_CONFIG.quoteExpiryBufferMs) {
+            // User confirmed a specific fixed rate — don't silently fall back to variable rate
+            throw new SwapProviderError({
+              code: SwapProviderErrorCode.CROSS_CHAIN_QUOTE_EXPIRED,
+              message: 'Fixed-rate quote has expired. Please try again to get a fresh rate.',
+            });
+          }
+        }
+
+        // Refund address handling:
+        // SideShift's refundAddress must be on the DEPOSIT chain (the chain funds come FROM).
+        // - Receive flow (alt-USDt → L-USDt): deposit is from external chain (ETH/TRON/etc.)
+        //   that AQUA doesn't hold keys for — no refund address provided. SideShift handles
+        //   refunds via their website in this case.
+        // - Send flow (L-USDt → alt-USDt, not yet implemented): deposit is from Liquid —
+        //   caller should set order.refundAddress to a Liquid receive address.
+        const refundAddress = order.refundAddress;
+
+        if (hasFixedQuote) {
+          const response = await this.client.createFixedOrder({
+            quoteId: quoteId!,
+            settleAddress,
+            affiliateId: SIDESHIFT_CONFIG.affiliateId,
+            ...(refundAddress && { refundAddress }),
+          });
+
+          depositAddress = response.depositAddress;
+          serviceOrderId = response.id;
+          expiresAt = new Date(response.expiresAt).getTime();
+          depositMin = fromSideShiftDecimal(response.depositMin, order.quote.sendAsset);
+          depositMax = fromSideShiftDecimal(response.depositMax, order.quote.sendAsset);
+          orderType = OrderType.FIXED;
+
+          logger.log(LOG_TAG, `Fixed order created: ${serviceOrderId}`);
+        } else {
+          // Variable-rate order
+          const response = await this.client.createVariableOrder({
+            depositCoin: fromSideShift.coin,
+            depositNetwork: fromSideShift.network,
+            settleCoin: toSideShift.coin,
+            settleNetwork: toSideShift.network,
+            settleAddress,
+            affiliateId: SIDESHIFT_CONFIG.affiliateId,
+            ...(refundAddress && { refundAddress }),
+          });
+
+          depositAddress = response.depositAddress;
+          serviceOrderId = response.id;
+          expiresAt = new Date(response.expiresAt).getTime();
+          depositMin = fromSideShiftDecimal(response.depositMin, order.quote.sendAsset);
+          depositMax = fromSideShiftDecimal(response.depositMax, order.quote.sendAsset);
+          orderType = OrderType.VARIABLE;
+
+          if (response.settleCoinNetworkFee) {
+            settleCoinNetworkFee = fromSideShiftDecimal(
+              response.settleCoinNetworkFee,
+              order.quote.receiveAsset,
+            );
+          }
+
+          logger.log(LOG_TAG, `Variable order created: ${serviceOrderId}`);
+        }
+
+        // Persist to database
+        await this.persistCrossChainOrder({
+          order,
+          serviceOrderId,
+          depositAddress,
+          expiresAt,
+          serviceType: ServiceType.SIDESHIFT,
+          orderType,
+          feePercent: SIDESHIFT_CONFIG.serviceFeePercent,
+        });
+
+        // Start status polling
+        this.startStatusPolling(serviceOrderId);
+
+        // Return updated order
+        const result: SwapOrder = {
+          ...order,
+          status: SwapFlowState.PENDING_EXECUTION,
+          depositAddress,
+          serviceOrderId,
+          expiresAt,
+          providerData: {
+            ...order.providerData,
+            serviceType: ServiceType.SIDESHIFT,
+            depositMin,
+            depositMax,
+            ...(settleCoinNetworkFee !== undefined && { settleCoinNetworkFee }),
+          } satisfies SideShiftOrderProviderData,
+          updatedAt: Date.now(),
+        };
+
+        return result;
+      },
+    );
+  }
+
+  // ============================================
+  // PROVIDER INTERFACE
+  // ============================================
+
+  supportsSwapType(type: SwapType): boolean {
+    return type === SwapType.CROSS_CHAIN_SWAP;
+  }
+
+  async discardOrder(order: SwapOrder): Promise<void> {
+    const { serviceOrderId } = order;
+    if (!serviceOrderId) return;
+
+    this.stopPolling(serviceOrderId);
+    await this.deleteCrossChainOrder(serviceOrderId);
+  }
+
+  // ============================================
+  // STATUS POLLING
+  // ============================================
+
+  /**
+   * Start polling for status updates on an order.
+   */
+  private startStatusPolling(orderId: string): void {
+    if (this.activePolling.has(orderId)) {
+      return;
+    }
+
+    logger.log(LOG_TAG, `Starting status polling for ${orderId}`);
+
+    const intervalId = setInterval(() => {
+      this.fetchAndUpdateStatus(orderId);
+    }, SIDESHIFT_CONFIG.pollIntervalMs);
+
+    this.activePolling.set(orderId, { intervalId, startedAt: Date.now() });
+
+    // Initial fetch — must come after activePolling.set() so stopPolling()
+    // can find the entry if the fetch resolves to a final state immediately
+    this.fetchAndUpdateStatus(orderId);
+  }
+
+  /**
+   * Fetch status from SideShift API and update database.
+   */
+  private async fetchAndUpdateStatus(orderId: string): Promise<void> {
+    // Check max polling duration
+    const entry = this.activePolling.get(orderId);
+    if (entry && Date.now() - entry.startedAt > MAX_POLL_DURATION_MS) {
+      logger.warn(LOG_TAG, `Max polling duration exceeded for order: ${orderId}`);
+      this.stopPolling(orderId);
+      return;
+    }
+
+    try {
+      const response = await this.client.getOrderStatus(orderId);
+      const dbStatus = mapSideShiftStatus(response.status);
+
+      logger.log(LOG_TAG, `Status update for ${orderId}: ${response.status} → ${dbStatus}`);
+
+      // Build update fields
+      const updates: {
+        onchainTxHash?: string;
+        payoutTxHash?: string;
+        depositAmount?: string;
+        settleAmount?: string;
+        errorMessage?: string;
+      } = {};
+
+      if (response.depositHash) {
+        updates.onchainTxHash = response.depositHash;
+      }
+      if (response.settleHash) {
+        updates.payoutTxHash = response.settleHash;
+      }
+
+      // Variable-rate orders take their amounts from the API: the stored ones are the requested
+      // amount or 0, not what arrived. Fixed-rate orders keep the quoted amounts unless empty.
+      if (response.depositAmount || response.settleAmount) {
+        const dbOrder = await swapOrderStorage.getByOrderId(orderId);
+        if (dbOrder) {
+          const isVariable = dbOrder.orderType === OrderType.VARIABLE;
+          const needsDepositUpdate =
+            isVariable || !dbOrder.depositAmount || dbOrder.depositAmount === '0';
+          const needsSettleUpdate =
+            isVariable || !dbOrder.settleAmount || dbOrder.settleAmount === '0';
+
+          if (needsDepositUpdate && response.depositAmount) {
+            const sendAsset = Asset.fromId(dbOrder.fromAsset as AssetId);
+            updates.depositAmount = String(fromSideShiftDecimal(response.depositAmount, sendAsset));
+          }
+          if (needsSettleUpdate && response.settleAmount) {
+            const receiveAsset = Asset.fromId(dbOrder.toAsset as AssetId);
+            updates.settleAmount = String(
+              fromSideShiftDecimal(response.settleAmount, receiveAsset),
+            );
+          }
+        }
+      }
+
+      // Update database
+      await swapOrderStorage.updateStatus(orderId, dbStatus, updates);
+
+      // Stop polling if status is final
+      if (isSideShiftFinalStatus(response.status)) {
+        logger.log(LOG_TAG, `Order ${orderId} reached final status: ${response.status}`);
+        this.stopPolling(orderId);
+      }
+    } catch (error) {
+      // 404 = order no longer exists on SideShift → mark as expired and stop polling
+      if (error instanceof SideShiftHttpError && error.status === 404) {
+        logger.warn(LOG_TAG, `Order ${orderId} not found (404), marking as expired`);
+        await swapOrderStorage.updateStatus(orderId, SwapOrderStatus.EXPIRED, {
+          errorMessage: SwapOrderErrorMessage.ORDER_NOT_FOUND,
+        });
+        this.stopPolling(orderId);
+        return;
+      }
+      logger.error(LOG_TAG, `Error fetching status for ${orderId}:`, error);
+    }
+  }
+
+  /**
+   * Stop polling for a specific order.
+   */
+  private stopPolling(orderId: string): void {
+    const entry = this.activePolling.get(orderId);
+    if (entry) {
+      clearInterval(entry.intervalId);
+      this.activePolling.delete(orderId);
+      logger.log(LOG_TAG, `Stopped polling for ${orderId}`);
+    }
+  }
+
+  /**
+   * Stop all active polling.
+   * Called during shutdown.
+   */
+  stopAllPolling(): void {
+    this.activePolling.forEach(entry => {
+      clearInterval(entry.intervalId);
+    });
+    this.activePolling.clear();
+    logger.log(LOG_TAG, 'Stopped all polling');
+  }
+
+  /**
+   * Resume polling for active SideShift orders from database.
+   * Called on app restart to continue tracking in-progress orders.
+   */
+  async resumePollingForActiveOrders(): Promise<void> {
+    try {
+      const sideShiftOrders = await swapOrderStorage.getActiveOrders(undefined, {
+        serviceType: ServiceType.SIDESHIFT,
+      });
+
+      if (sideShiftOrders.length === 0) {
+        logger.log(LOG_TAG, 'No active SideShift orders to resume');
+        return;
+      }
+
+      logger.log(LOG_TAG, `Resuming polling for ${sideShiftOrders.length} active SideShift orders`);
+
+      for (const order of sideShiftOrders) {
+        this.startStatusPolling(order.orderId);
+      }
+    } catch (error) {
+      logger.error(LOG_TAG, 'Error resuming polling:', error);
+    }
+  }
+}

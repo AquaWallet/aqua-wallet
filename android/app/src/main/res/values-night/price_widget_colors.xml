@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="price_widget_surface_primary">#172026</color>
+    <color name="price_widget_gradient_end">#1C262E</color>
+    <color name="price_widget_text_primary">#F6F7F8</color>
+    <color name="price_widget_text_secondary">#CCD8E1</color>
+    <color name="price_widget_accent_success">#12BCB2</color>
+    <color name="price_widget_accent_danger">#FF4747</color>
+</resources>

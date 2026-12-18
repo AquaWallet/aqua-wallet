@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Not <merge>: layouts set the gap as a margin on this root. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    tools:ignore="ContentDescription,MergeRootFrame,UseAppTint">
+    <ImageView
+        android:id="@+id/price_change_up"
+        style="@style/PriceWidgetText"
+        android:tint="@color/price_widget_accent_success" />
+    <ImageView
+        android:id="@+id/price_change_down"
+        style="@style/PriceWidgetText"
+        android:tint="@color/price_widget_accent_danger"
+        android:visibility="gone" />
+</FrameLayout>

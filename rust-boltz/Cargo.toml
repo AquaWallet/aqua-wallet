@@ -1,0 +1,60 @@
+[package]
+name = "boltz-uniffi"
+version = "0.1.0"
+edition = "2021"
+authors = ["AQUA Team"]
+description = "UniFFI bindings for boltz-client - Boltz submarine swaps for React Native"
+
+[lib]
+name = "boltz_uniffi"
+crate-type = ["cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+# Boltz client - pinned to upstream v0.4.1 (commit a6c00331acb7d024d314a48eab81c2fe4c49e77e)
+boltz-client = { git = "https://github.com/SatoshiPortal/boltz-rust.git", tag = "v0.4.1", features = ["lnurl", "electrum"] }
+# Same version and features boltz-client builds; used directly because it reads only the last
+# transaction at an address, and the reverse claim needs the whole history.
+electrum-client = { version = "=0.25.2", default-features = false, features = ["use-rustls-ring", "proxy"] }
+
+# UniFFI for generating bindings
+uniffi = { version = "=0.32.2", features = ["cli", "bindgen"] }
+
+# Async runtime
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros"] }
+
+# Serialization
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+
+# Error handling
+thiserror = "=1.0.69"
+anyhow = "=1.0.104"
+
+# Hex encoding
+hex = "=0.4.3"
+
+# OpenSSL for TLS
+openssl = { version = "=0.10.81", features = ["vendored"] }
+
+[build-dependencies]
+uniffi = { version = "=0.32.2", features = ["build"] }
+
+# Patch secp256k1-zkp (same as Flutter)
+[patch.crates-io]
+secp256k1-zkp = { git = "https://github.com/dangeross/rust-secp256k1-zkp.git", rev = "57d29b15269ca2ce3c3b118b6a72b66c1169e7b1" }
+
+[profile.release]
+strip = false
+opt-level = "z"
+lto = false
+codegen-units = 1
+panic = "abort"
+
+# Profile for final Android/iOS builds (with stripping)
+[profile.release-stripped]
+inherits = "release"
+strip = true

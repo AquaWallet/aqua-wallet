@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- android:tint: launchers inflate this without AppCompat. The renderer sets descriptions. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/price_widget_background_large"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    tools:ignore="ContentDescription,UseAppTint">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/price_widget_padding_large"
+        android:paddingTop="@dimen/price_widget_padding_large"
+        android:paddingEnd="@dimen/price_widget_padding"
+        android:paddingBottom="@dimen/price_widget_padding">
+        <ImageView
+            android:id="@+id/price_title"
+            style="@style/PriceWidgetText"
+            android:tint="@color/price_widget_text_secondary" />
+        <include
+            layout="@layout/price_widget_price_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/price_widget_text_gap" />
+        <include
+            layout="@layout/price_widget_change"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/price_widget_text_gap" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/price_chart"
+        style="@style/PriceWidgetChart"
+        android:visibility="invisible" />
+</LinearLayout>

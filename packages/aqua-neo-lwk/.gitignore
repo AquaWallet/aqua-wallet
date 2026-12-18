@@ -1,0 +1,16 @@
+# Fetched LWK source — re-created by `pnpm ubrn:checkout` (fetch-lwk.sh).
+rust_modules/
+
+# Native artifacts — NOT committed; fetched via `pnpm fetch:native` (see
+# scripts/native-libs.manifest.json) or produced locally by the ubrn build.
+android/src/main/jniLibs/
+*.xcframework/
+
+# Build outputs
+android/build/
+android/.cxx/
+**/build/
+node_modules/
+
+# Local gradle cache (created by IDE/gradle runs inside the package)
+android/.gradle/
