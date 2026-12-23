@@ -37,7 +37,7 @@ struct PriceWidgetView: View {
   private var content: some View {
     switch family {
     case .systemSmall:
-      VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
           price(size: 18)
           change(size: 10)
@@ -46,52 +46,21 @@ struct PriceWidgetView: View {
         .padding(.leading, 16)
         .padding(.trailing, 8)
         PriceChart(points: chartPoints)
-          .padding(.top, 5)
-      }
-    case .systemLarge:
-      VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(entry.config.strings.title)
-            .inter(16, lineHeight: 1.4)
-            .foregroundColor(Color("TextSecondary"))
-          price(size: 30)
-          change(size: 16, lineHeight: 1.4)
-        }
-        .padding(.top, 24)
-        .padding(.leading, 24)
-        .padding(.trailing, 16)
-        .padding(.bottom, 16)
-        PriceChart(points: chartPoints)
       }
     default:
-      VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .center, spacing: 2) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
           price(size: 20)
           change(size: 12)
         }
-        .padding(16)
+        .padding([.top, .horizontal], 16)
         PriceChart(points: chartPoints)
       }
     }
   }
 
-  @ViewBuilder
-  private var background: some View {
-    if isLockScreen {
-      Color.clear
-    } else if family == .systemSmall {
-      Color("SurfacePrimary")
-    } else {
-      LinearGradient(
-        stops: [
-          .init(color: Color("SurfacePrimary"), location: 0.369),
-          .init(color: Color("SurfaceSecondary"), location: 1),
-        ],
-        startPoint: .top,
-        // The design's gradient ends past the bottom edge, at 135.56% of the height.
-        endPoint: UnitPoint(x: 0.5, y: 1.3556)
-      )
-    }
+  private var background: Color {
+    isLockScreen ? .clear : Color("WidgetBackground")
   }
 
   private func price(size: CGFloat) -> some View {
@@ -105,9 +74,9 @@ struct PriceWidgetView: View {
       .minimumScaleFactor(0.6)
   }
 
-  private func change(size: CGFloat, lineHeight: CGFloat? = nil) -> some View {
+  private func change(size: CGFloat) -> some View {
     Text(formatter.change(of: series))
-      .inter(size, lineHeight: lineHeight)
+      .inter(size)
       .foregroundColor(Color(series.change < 0 ? "AccentDanger" : "AccentSuccess"))
       .lineLimit(1)
       .minimumScaleFactor(0.6)
@@ -116,30 +85,35 @@ struct PriceWidgetView: View {
 
 struct PriceChart: View {
   let points: [Double]
-  var lineStyle = AnyShapeStyle(Color("Chart"))
-  var fillStyle = AnyShapeStyle(Color("Chart").opacity(0.3))
+  var lineColor = Color("Chart")
+  var lineWidth: CGFloat = 2
+  /// From the highest price down to the bottom edge.
+  var fillColors = [Color("Chart").opacity(0.3), Color("Chart").opacity(0.1)]
 
-  private let lineWidth: CGFloat = 2
+  private let highestPriceTop: CGFloat = 3
   /// The design keeps the lowest price above the bottom edge and lets the fill run under it.
-  private let lowestPriceHeight: CGFloat = 0.776
+  private let lowestPriceHeight: CGFloat = 0.8
 
   var body: some View {
     GeometryReader { proxy in
       let line = linePath(in: proxy.size)
+      let fillStart = proxy.size.height > 0 ? highestPriceTop / proxy.size.height : 0
       ZStack {
         areaPath(line, in: proxy.size)
-          .fill(fillStyle)
+          .fill(LinearGradient(colors: fillColors,
+                               startPoint: UnitPoint(x: 0.5, y: fillStart), endPoint: .bottom))
         line
-          .stroke(lineStyle, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+          .stroke(lineColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
       }
     }
+    .clipped()
   }
 
   private func linePath(in size: CGSize) -> Path {
     var path = Path()
     guard let low = points.min(), let high = points.max() else { return path }
     let range = high - low
-    let top = lineWidth / 2
+    let top = highestPriceTop
     let bottom = size.height * lowestPriceHeight
     let step = points.count > 1 ? size.width / CGFloat(points.count - 1) : 0
 
@@ -182,8 +156,11 @@ struct PriceFormatter {
 
   /// With the symbol on the currency's side, e.g. `$109,493.32` or `1 820 560,20 ₽`.
   func price(_ value: Double, places: Int? = nil) -> String {
-    let number = number(value, places: places)
-    return format.isSymbolLeading ? format.symbol + number : number + " " + format.symbol
+    withSymbol(number(value, places: places))
+  }
+
+  func abbreviatedPrice(_ value: Double) -> String {
+    withSymbol(abbreviated(value))
   }
 
   /// Signed amount with the unsigned percent, e.g. `+4,831.52 (10.46%)`.
@@ -197,6 +174,10 @@ struct PriceFormatter {
 
   func direction(of series: PriceSeries) -> String {
     series.change < 0 ? "▼" : "▲"
+  }
+
+  private func withSymbol(_ number: String) -> String {
+    format.isSymbolLeading ? format.symbol + number : number + " " + format.symbol
   }
 
   private func sign(of series: PriceSeries) -> String {
@@ -235,13 +216,12 @@ extension Text {
 }
 
 private extension Text {
-  /// `interFont` in a line box of the font's natural height or a `lineHeight` multiple. Figma
-  /// rounds line boxes to whole points (Inter 30 is 36, not 36.3), and the layout only adds up to
-  /// the design if we do too.
-  func inter(_ size: CGFloat, lineHeight: CGFloat? = nil) -> some View {
+  /// `interFont` in a line box of the font's natural height. Figma rounds line boxes to whole
+  /// points (Inter 20 is 24, not 24.2), and the layout only adds up to the design if we do too.
+  func inter(_ size: CGFloat) -> some View {
     let natural = UIFont(name: "Inter-SemiBold", size: size)?.lineHeight ?? size * 1.21
     return interFont(size)
-      .frame(height: (lineHeight.map { size * $0 } ?? natural).rounded())
+      .frame(height: natural.rounded())
   }
 }
 

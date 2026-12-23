@@ -24,7 +24,6 @@ const chipHolding = (
   return {
     ...kind,
     amount,
-    explorerUrl: '',
     otherOutputs: 0,
     // The outputs add up to `amount`: the last one carries the rounding remainder.
     utxos: Array.from({ length: inputs }, (_, i) => ({

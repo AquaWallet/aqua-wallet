@@ -134,7 +134,7 @@ export function useChartReadouts({
         sign: 'always',
       });
       return {
-        text: formatTrendLabel(amount, formatTrendPercent(percent, format.percent, { isNegative })),
+        text: formatTrendLabel(amount, formatTrendPercent(percent, format.percent)),
         color: isNegative ? trendColors.down : trendColors.up,
       };
     }
@@ -160,11 +160,7 @@ export function useChartReadouts({
       return {
         primaryText: format.fiat(diff, undefined, { sign: 'always' }),
         primaryColor: color,
-        secondaryText: formatTrendPercent(
-          aPrice === 0 ? 0 : (diff / aPrice) * 100,
-          format.percent,
-          { isNegative },
-        ),
+        secondaryText: formatTrendPercent(aPrice === 0 ? 0 : (diff / aPrice) * 100, format.percent),
         secondaryColor: color,
       };
     }

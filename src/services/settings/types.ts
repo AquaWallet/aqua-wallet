@@ -2,8 +2,13 @@ import { DisplayUnit } from '../utils/units';
 import { CurrencyCode } from '../utils/types';
 import { ExchangeRateSource } from '../price/exchangeTypes';
 import type { ThemeMode, ThemeSkin } from '../../theme/theme';
-import { resources, type TranslationKey } from '../../i18n';
+import { deviceLanguageCode, resources, type TranslationKey } from '../../i18n';
 import type { TransactionNetwork } from '../transactions/types';
+import {
+  BLOCKSTREAM_INFO_BASE_URL,
+  MEMPOOL_SPACE_BITCOIN_URL,
+  MEMPOOL_SPACE_LIQUID_URL,
+} from '../../config/urls';
 
 // ============================================
 // LANGUAGE
@@ -68,15 +73,15 @@ export const BlockExplorers: BlockExplorer[] = [
     id: 'blockstream',
     name: 'Blockstream',
     domain: 'Blockstream.info',
-    btcUrl: 'https://blockstream.info/tx/',
-    liquidUrl: 'https://blockstream.info/liquid/tx/',
+    btcUrl: BLOCKSTREAM_INFO_BASE_URL,
+    liquidUrl: `${BLOCKSTREAM_INFO_BASE_URL}/liquid`,
   },
   {
     id: 'mempool',
     name: 'Mempool',
     domain: 'mempool.space',
-    btcUrl: 'https://mempool.space/tx/',
-    liquidUrl: 'https://liquid.network/tx/',
+    btcUrl: MEMPOOL_SPACE_BITCOIN_URL,
+    liquidUrl: MEMPOOL_SPACE_LIQUID_URL,
   },
 ];
 
@@ -88,17 +93,34 @@ const findBlockExplorer = (id: string | undefined) =>
   BlockExplorers.find(explorer => explorer.id === id);
 
 /** The user's chosen explorer, falling back to the default when the stored id is unknown. */
-export function resolveBlockExplorer(id: string | undefined): BlockExplorer {
+function resolveBlockExplorer(id: string | undefined): BlockExplorer {
   return findBlockExplorer(id) ?? findBlockExplorer(DEFAULT_BLOCK_EXPLORER_ID) ?? BlockExplorers[0];
 }
 
+function blockExplorerUrl(
+  id: string | undefined,
+  network: TransactionNetwork,
+  path: string,
+): string {
+  const explorer = resolveBlockExplorer(id);
+  return `${network === 'bitcoin' ? explorer.btcUrl : explorer.liquidUrl}/${path}`;
+}
+
+/** `txid` may carry a `#blinded=…` fragment for an unblinded Liquid view. */
 export function blockExplorerTxUrl(
   id: string | undefined,
   txid: string,
   network: TransactionNetwork,
 ): string {
-  const explorer = resolveBlockExplorer(id);
-  return `${network === 'bitcoin' ? explorer.btcUrl : explorer.liquidUrl}${txid}`;
+  return blockExplorerUrl(id, network, `tx/${txid}`);
+}
+
+export function blockExplorerAddressUrl(
+  id: string | undefined,
+  address: string,
+  network: TransactionNetwork,
+): string {
+  return blockExplorerUrl(id, network, `address/${address}`);
 }
 
 // ============================================
@@ -154,7 +176,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  languageCode: 'en',
+  languageCode: deviceLanguageCode(),
   autoLockDuration: 300,
   assetPreferences: {},
   lightningWarningDisplayed: false,

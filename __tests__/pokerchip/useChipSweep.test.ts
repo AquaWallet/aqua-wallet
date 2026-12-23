@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 
+import { EsploraBroadcastRejectedError } from '../../src/services/esplora/esploraErrors';
 import { initBitcoinEcc } from '../../src/services/address/initBitcoinEcc';
 import { databaseService, TABLES } from '../../src/services/database';
 import { LwkErrorType, LwkServiceError } from '../../src/services/lwk/LwkError';
@@ -7,7 +8,6 @@ import { lwkService } from '../../src/services/lwk/LwkService';
 import type { ChipBalance } from '../../src/services/pokerchip/ChipService';
 import type { ChipChain } from '../../src/services/pokerchip/chipAddress';
 import {
-  ChipBroadcastRejectedError,
   ChipSweepFeeRaisedError,
   ChipSweepInsufficientFeeError,
 } from '../../src/services/pokerchip/chipErrors';
@@ -182,7 +182,7 @@ describe('useChipSweep', () => {
     await sweep(result, s);
 
     expect(result.current.status).toBe('failed');
-    expect(result.current.error).toBeInstanceOf(ChipBroadcastRejectedError);
+    expect(result.current.error).toBeInstanceOf(EsploraBroadcastRejectedError);
     expect(await labelOf(s.built.txid)).toBeDefined();
     expect(rereads(s)).toEqual([]);
     expect(logger.getHistory()).not.toContain('Chip sweep broadcast');

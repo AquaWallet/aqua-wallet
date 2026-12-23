@@ -2,7 +2,7 @@ import {
   MS_PER_HOUR,
   MS_PER_DAY,
   MS_PER_YEAR,
-  formatTimeHHmm,
+  formatTime,
   formatDayMonth,
   formatMonthShort,
   formatYear,
@@ -14,20 +14,19 @@ import i18n from '../../i18n';
 // The axis never prints the year, so the readout always does.
 export function formatCrosshairLabel(ts: number, spanMs: number): string {
   const d = new Date(ts);
-  const time = formatTimeHHmm(d);
   if (spanMs <= 36 * MS_PER_HOUR) {
     return `${formatLocalized(
       d,
       { month: 'short', day: 'numeric', year: 'numeric' },
       'toLocaleDateString',
-    )} ${time}`;
+    )} ${formatTime(d)}`;
   }
   if (spanMs <= 14 * MS_PER_DAY) {
     return `${formatLocalized(
       d,
       { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
       'toLocaleDateString',
-    )} ${time}`;
+    )} ${formatTime(d)}`;
   }
   if (spanMs <= 2 * MS_PER_YEAR) {
     return formatLocalized(
@@ -74,10 +73,10 @@ const TICK_LADDER: TickStep[] = [
   { kind: 'sixday', n: 1, fmt: formatDayMonth },
   { kind: 'day', n: 2, fmt: formatDayMonth },
   { kind: 'day', n: 1, fmt: formatDayMonth },
-  { kind: 'hour', n: 6, fmt: formatTimeHHmm },
-  { kind: 'hour', n: 4, fmt: formatTimeHHmm },
-  { kind: 'hour', n: 3, fmt: formatTimeHHmm },
-  { kind: 'hour', n: 1, fmt: formatTimeHHmm },
+  { kind: 'hour', n: 6, fmt: formatTime },
+  { kind: 'hour', n: 4, fmt: formatTime },
+  { kind: 'hour', n: 3, fmt: formatTime },
+  { kind: 'hour', n: 1, fmt: formatTime },
 ];
 
 function snapUp(ts: number, step: TickStep): number {

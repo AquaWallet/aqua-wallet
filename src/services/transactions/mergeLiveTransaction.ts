@@ -15,6 +15,7 @@ function receiptDisplayFields(
   | 'displayUnit'
   | 'fiatAmount'
   | 'feeAmount'
+  | 'isTaxiFee'
   | 'feeFormatted'
   | 'feeAmountFiat'
   | 'recipientGetsAmount'
@@ -33,6 +34,10 @@ function receiptDisplayFields(
     displayUnit: fallbackTransaction.displayUnit ?? liveTransaction.displayUnit,
     fiatAmount: fallbackTransaction.fiatAmount ?? liveTransaction.fiatAmount,
     feeAmount: fallbackTransaction.feeAmount ?? liveTransaction.feeAmount,
+    isTaxiFee:
+      fallbackTransaction.feeAmount !== undefined
+        ? fallbackTransaction.isTaxiFee
+        : liveTransaction.isTaxiFee,
     feeFormatted: fallbackTransaction.feeFormatted ?? liveTransaction.feeFormatted,
     feeAmountFiat: fallbackTransaction.feeAmountFiat ?? liveTransaction.feeAmountFiat,
     recipientGetsAmount: recipientGets.recipientGetsAmount,

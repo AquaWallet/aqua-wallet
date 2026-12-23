@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { AquaCard } from '../../components/Card/AquaCard';
 import { AquaListItem } from '../../components/ListItem/AquaListItem';
@@ -7,12 +7,10 @@ import {
   ConfirmationSlider,
   SLIDER_DEFAULT_THUMB_SIZE,
 } from '../../components/send/ConfirmationSlider';
-import { InsufficientBalanceSheet } from '../../components/send/InsufficientBalanceSheet';
 import { LightningSwapDetailsSection } from '../../components/send/LightningSwapDetailsSection';
 import { InvoiceExpiryRow } from '../../components/send/InvoiceExpiryRow';
 import { LightningSwapFeeRows } from '../../components/send/LightningSwapFeeRows';
 import { RetryErrorCard } from '../../components/send/RetryErrorCard';
-import { SendFeeSection } from '../../components/send/SendFeeSection';
 import {
   AquaButton,
   AquaIndefiniteProgressIndicator,
@@ -24,10 +22,8 @@ import {
   AquaDivider,
 } from '../../components';
 import { useCountdown } from '../../hooks';
-import { Routes, useAppNavigation } from '../../navigation';
 import {
   type Asset,
-  feeShortfallShownAsSheet,
   formatGiftCardAmount,
   useErrorMessage,
   useExchangeRate,
@@ -69,15 +65,9 @@ export const GiftCardConfirmPurchasePage: React.FC<GiftCardConfirmPurchasePagePr
 }) => {
   const { theme } = useAquaTheme();
   const { t } = useTranslation();
-  const navigation = useAppNavigation();
   const { format, units } = useUtils();
   const { formatError } = useErrorMessage();
   const { rate, satoshiToFiat, currency: fiatCurrency } = useExchangeRate();
-
-  const sendFee = fee.kind === 'onChain' ? fee.sendFee : null;
-  const [feeSheetDismissed, setFeeSheetDismissed] = useState(false);
-  const insufficientFeeSheet =
-    sendFee && feeShortfallShownAsSheet(sendFee.error) ? sendFee.error : null;
 
   const { secondsRemaining, start: startCountdown, stop: stopCountdown } = useCountdown();
   const invoiceExpiresAt =
@@ -91,16 +81,6 @@ export const GiftCardConfirmPurchasePage: React.FC<GiftCardConfirmPurchasePagePr
     }
     startCountdown(Math.max(0, Math.ceil((invoiceExpiresAt - Date.now()) / 1000)));
   }, [invoiceExpiresAt, startCountdown, stopCountdown]);
-
-  const handleCustomFeePress = useCallback(() => {
-    const feeQuote = sendFee?.quote;
-    if (!sendFee || feeQuote?.vsize == null || feeQuote.minCustomFeeRate == null) return;
-    navigation.navigate(Routes.CUSTOM_FEE, {
-      minFeeRate: feeQuote.minCustomFeeRate,
-      transactionVsize: feeQuote.vsize,
-      onSelectFee: feeRate => sendFee.selectFeeChoice({ kind: 'custom', feeRate }),
-    });
-  }, [sendFee, navigation]);
 
   if (checkout.status === 'error') {
     return (
@@ -222,14 +202,6 @@ export const GiftCardConfirmPurchasePage: React.FC<GiftCardConfirmPurchasePagePr
           ) : null}
         </AquaCard.surface>
 
-        {sendFee ? (
-          <SendFeeSection
-            fee={sendFee}
-            onRetry={sendFee.retry}
-            onCustomFeePress={handleCustomFeePress}
-          />
-        ) : null}
-
         {fee.kind === 'lightning' ? (
           <>
             <View style={styles.spacer} />
@@ -281,25 +253,6 @@ export const GiftCardConfirmPurchasePage: React.FC<GiftCardConfirmPurchasePagePr
           />
         )}
       </View>
-
-      <InsufficientBalanceSheet
-        visible={insufficientFeeSheet !== null && !feeSheetDismissed}
-        onClose={() => setFeeSheetDismissed(true)}
-        currentBalance={
-          insufficientFeeSheet
-            ? format.crypto(insufficientFeeSheet.balance, paymentAsset, undefined, {
-                withTicker: true,
-              })
-            : undefined
-        }
-        requiredAmount={
-          insufficientFeeSheet
-            ? format.crypto(insufficientFeeSheet.required, paymentAsset, undefined, {
-                withTicker: true,
-              })
-            : undefined
-        }
-      />
     </View>
   );
 };

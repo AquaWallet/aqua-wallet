@@ -1,10 +1,11 @@
 /**
- * Combines two swap flows behind one UI, distinguished via getSwapType:
+ * Combines three swap flows behind one UI, distinguished via getSwapType:
  * - SideSwap atomic swaps via market API preview quotes
  * - BTC<->L-BTC peg operations, priced locally via computeSwapReceiveAmount
+ * - BTC<->L-USDt via SideShift, estimated at its pair rate
  */
 
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Pressable, ScrollView } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
@@ -12,14 +13,18 @@ import { Routes, type RootStackParamList } from '../../navigation/types';
 import { useAquaTheme } from '../../theme/theme';
 import { spacing } from '../../theme/spacing';
 import { useAppNavigation } from '../../navigation';
+import { useDebouncedTimer, useRetryableLoad } from '../../hooks';
 import {
   useBalance,
   Asset,
   AssetId,
+  RemoteFlagKeys,
+  useFeatureFlags,
+  ServiceType,
+  isBtcLusdtShiftPair,
   useExchangeRate,
   useUtils,
   useSwap,
-  useAppSettings,
   useAmountValidation,
   DisplayUnit,
   CurrencyCode,
@@ -67,7 +72,7 @@ function marketQuoteMatchesPair<T extends { sendAsset: Asset; receiveAsset: Asse
 }
 
 function isRateBaseAsset(asset: Asset, counterAsset: Asset): boolean {
-  return asset.isLBTC() || (!counterAsset.isLBTC() && asset.isUsdtLiquid());
+  return asset.isBtcLike() || (!counterAsset.isBtcLike() && asset.isUsdtLiquid());
 }
 
 export const SwapTab: React.FC = () => {
@@ -77,9 +82,18 @@ export const SwapTab: React.FC = () => {
 
   const { rate } = useExchangeRate();
   const { format, units } = useUtils();
-  const { canSwap, getSwapType, sideSwapAssetIds, loadSideSwapAssets, getQuote, createOrder } =
-    useSwap();
-  const { assetPreferences } = useAppSettings();
+  const {
+    canSwap,
+    getSwapType,
+    sideSwapAssetIds,
+    loadSideSwapAssets,
+    getQuote,
+    createOrder,
+    getSideShiftAvailability,
+    getCrossChainProviderLimits,
+  } = useSwap();
+  const { remoteFlags } = useFeatureFlags();
+  const isSideShiftPairEnabled = remoteFlags[RemoteFlagKeys.sideShiftBtcLusdt].active;
   const { t } = useTranslation();
   const { formatError } = useErrorMessage();
   const { bitcoinRates } = useFeeEstimate();
@@ -97,11 +111,17 @@ export const SwapTab: React.FC = () => {
     clearQuote: clearMarketQuote,
   } = useSideSwapMarketQuote();
 
-  const marketPreviewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const marketPreviewTimer = useDebouncedTimer();
 
   // Read during the first render, before useSwapAssetSelection clears the preselect params.
   const route = useRoute<RouteProp<RootStackParamList, typeof Routes.HOME>>();
   const [initialDeliverAmount] = useState(() => route.params?.swapAmount);
+
+  const { data: sideShiftAvailability } = useRetryableLoad(getSideShiftAvailability, [], {
+    empty: null,
+    enabled: isSideShiftPairEnabled,
+    logTag: LOG_TAG,
+  });
 
   const {
     deliverAsset,
@@ -109,6 +129,7 @@ export const SwapTab: React.FC = () => {
     deliverAssets,
     availableReceiveAssets,
     isVisible,
+    balancesLoading,
     expandedDropdown,
     handleToggleDeliverDropdown,
     handleToggleReceiveDropdown,
@@ -118,8 +139,8 @@ export const SwapTab: React.FC = () => {
     handleReceiveAssetSelect,
     lockDefaultPair,
   } = useSwapAssetSelection({
-    assetPreferences,
     sideSwapAssetIds,
+    isSideShiftPairOffered: isSideShiftPairEnabled && sideShiftAvailability !== 'blocked',
     // Closes over consts declared further down (unsubscribePrice, clearMarketQuote,
     // resetForPairChange). Safe because every path that reaches it — the selection handlers and
     // the reconcile effect below — runs after the render that initialized them has committed.
@@ -139,6 +160,31 @@ export const SwapTab: React.FC = () => {
 
   const swapType = getSwapType(deliverAsset, receiveAsset);
   const isMarketAtomic = swapType === SwapType.ATOMIC_SWAP;
+  const isSideShiftPair = isBtcLusdtShiftPair(deliverAsset, receiveAsset);
+
+  const {
+    data: loadedSideShiftTerms,
+    error: sideShiftTermsError,
+    retry: retrySideShiftTerms,
+  } = useRetryableLoad(
+    async () => ({
+      deliverId: deliverAsset.id,
+      receiveId: receiveAsset.id,
+      ...(await getCrossChainProviderLimits(
+        ServiceType.SIDESHIFT,
+        deliverAsset,
+        receiveAsset,
+        'fixed',
+      )),
+    }),
+    [deliverAsset.id, receiveAsset.id],
+    { empty: null, enabled: isSideShiftPair, logTag: LOG_TAG },
+  );
+  const sideShiftTerms =
+    loadedSideShiftTerms?.deliverId === deliverAsset.id &&
+    loadedSideShiftTerms.receiveId === receiveAsset.id
+      ? loadedSideShiftTerms
+      : null;
 
   const {
     deliverDisplayAmount,
@@ -190,6 +236,7 @@ export const SwapTab: React.FC = () => {
         setReceiveAmount(0);
         return;
       }
+      if (isSideShiftPair) return;
       calculateReceiveAmount(sats);
     },
     onSendMaxError: error => showToast(formatError(error)),
@@ -212,11 +259,6 @@ export const SwapTab: React.FC = () => {
 
   // Debounced market preview for atomic pairs.
   useEffect(() => {
-    if (marketPreviewTimer.current) {
-      clearTimeout(marketPreviewTimer.current);
-      marketPreviewTimer.current = null;
-    }
-
     if (swapType !== SwapType.ATOMIC_SWAP) {
       clearMarketQuote();
       return;
@@ -227,7 +269,7 @@ export const SwapTab: React.FC = () => {
       return;
     }
 
-    marketPreviewTimer.current = setTimeout(() => {
+    marketPreviewTimer.schedule(() => {
       requestMarketQuote({
         sendAsset: deliverAsset,
         receiveAsset,
@@ -235,12 +277,7 @@ export const SwapTab: React.FC = () => {
       });
     }, 300);
 
-    return () => {
-      if (marketPreviewTimer.current) {
-        clearTimeout(marketPreviewTimer.current);
-        marketPreviewTimer.current = null;
-      }
-    };
+    return marketPreviewTimer.cancel;
   }, [
     swapType,
     deliverAsset,
@@ -319,14 +356,44 @@ export const SwapTab: React.FC = () => {
     marketQuoteRequestedAmount,
     isMarketQuoteBelowMinimum,
     requestMarketQuote,
+    marketPreviewTimer,
   ]);
+
+  useEffect(() => {
+    if (!isSideShiftPair) {
+      return;
+    }
+    setReceiveAmount(
+      sideShiftTerms && deliverAmount > 0
+        ? units.convertToSmallestUnit(
+            units.convertFromSmallestUnit(deliverAmount, deliverAsset, DisplayUnit.BTC) *
+              sideShiftTerms.rate,
+            receiveAsset,
+            DisplayUnit.BTC,
+          )
+        : 0,
+    );
+  }, [
+    isSideShiftPair,
+    sideShiftTerms,
+    deliverAmount,
+    deliverAsset,
+    receiveAsset,
+    units,
+    setReceiveAmount,
+  ]);
+
+  useEffect(() => {
+    if (!sideShiftTermsError || !isHomeFocused) {
+      return;
+    }
+    const timer = setTimeout(retrySideShiftTerms, MARKET_PREVIEW_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [sideShiftTermsError, isHomeFocused, retrySideShiftTerms]);
 
   useEffect(() => {
     return () => {
       clearMarketQuote();
-      if (marketPreviewTimer.current) {
-        clearTimeout(marketPreviewTimer.current);
-      }
     };
   }, [clearMarketQuote]);
 
@@ -341,8 +408,8 @@ export const SwapTab: React.FC = () => {
   } = useAmountValidation({
     amount: deliverAmount,
     balance: deliverAssetSpendable,
-    min: swapLimits?.minAmountWithFee ?? null,
-    max: swapLimits?.maxAmount ?? null,
+    min: (isSideShiftPair ? sideShiftTerms?.minAmount : swapLimits?.minAmountWithFee) ?? null,
+    max: (isSideShiftPair ? sideShiftTerms?.maxAmount : swapLimits?.maxAmount) ?? null,
     target: {
       kind: 'crypto',
       asset: deliverAsset,
@@ -401,35 +468,56 @@ export const SwapTab: React.FC = () => {
     if (!canSwap(deliverAsset, receiveAsset)) {
       return t('swapTabPairNotSupported');
     }
+    if (isSideShiftPair && sideShiftTermsError) {
+      return formatError(sideShiftTermsError);
+    }
     if (deliverAmount <= 0) {
       return null; // No error, just not ready
     }
     return deliverError?.message ?? null;
-  }, [deliverAsset, receiveAsset, deliverAmount, deliverError, canSwap, t]);
+  }, [
+    deliverAsset,
+    receiveAsset,
+    isSideShiftPair,
+    sideShiftTermsError,
+    formatError,
+    deliverAmount,
+    deliverError,
+    canSwap,
+    t,
+  ]);
 
   // The flat fee would skew the price on small amounts, so the rate is read before fees.
   const preFeeAmounts =
     isMarketAtomic && marketQuoteMatchesPair(marketQuote, deliverAsset, receiveAsset)
       ? buildSwapFeeBreakdown(marketQuote).preFeeAmounts
       : undefined;
+  const rateCoins = preFeeAmounts
+    ? {
+        deliver: units.convertFromSmallestUnit(
+          preFeeAmounts.sendAmount,
+          deliverAsset,
+          DisplayUnit.BTC,
+        ),
+        receive: units.convertFromSmallestUnit(
+          preFeeAmounts.receiveAmount,
+          receiveAsset,
+          DisplayUnit.BTC,
+        ),
+      }
+    : sideShiftTerms
+    ? { deliver: 1, receive: sideShiftTerms.rate }
+    : undefined;
   let rateLine: string | null = null;
   if (isPegOrder(swapType)) {
     rateLine = t('conversionRate99');
-  } else if (preFeeAmounts) {
-    const deliverCoins = units.convertFromSmallestUnit(
-      preFeeAmounts.sendAmount,
-      deliverAsset,
-      DisplayUnit.BTC,
-    );
-    const receiveCoins = units.convertFromSmallestUnit(
-      preFeeAmounts.receiveAmount,
-      receiveAsset,
-      DisplayUnit.BTC,
-    );
+  } else if (rateCoins) {
     const deliverIsBase = isRateBaseAsset(deliverAsset, receiveAsset);
     const baseAsset = deliverIsBase ? deliverAsset : receiveAsset;
     const quoteAsset = deliverIsBase ? receiveAsset : deliverAsset;
-    const pairRate = deliverIsBase ? receiveCoins / deliverCoins : deliverCoins / receiveCoins;
+    const pairRate = deliverIsBase
+      ? rateCoins.receive / rateCoins.deliver
+      : rateCoins.deliver / rateCoins.receive;
     rateLine = t('swapTabRateLine', {
       base: units.getAssetUnitLabel(baseAsset, DisplayUnit.BTC),
       rate: format.fiat(pairRate, undefined, { withSymbol: false, decimalPlaces: 2 }),
@@ -439,18 +527,19 @@ export const SwapTab: React.FC = () => {
 
   // A socket error disables Next but never becomes its label: it is a raw, untranslated transport
   // message that the next successful reconnect clears on its own.
+  const wsErrorBlocksContinue = wsError !== null && !isSideShiftPair;
   const isContinueEnabled =
-    validationError === null && wsError === null && deliverAmount > 0 && receiveAmount > 0;
+    validationError === null && !wsErrorBlocksContinue && deliverAmount > 0 && receiveAmount > 0;
   // Missing funds already shows on the red balance line, so the button keeps "Next" for it.
   const nextButtonError = deliverValidationReason === 'insufficientFunds' ? null : validationError;
 
   // Reconcile the selected assets once the registry has loaded: if the deliver asset became
   // invisible (e.g. region change / SideSwap delist) fall back to BTC; if only the receive
   // asset became invisible or is no longer a valid pair target, re-home it to the first visible
-  // option. Guarded so it never acts while the registry is still loading, and core assets stay
-  // visible so it can't loop.
+  // option. Guarded so it never acts while the registry or the balances are still loading (a
+  // held-only asset is not visible yet), and core assets stay visible so it can't loop.
   useEffect(() => {
-    if (sideSwapAssetIds === null) return;
+    if (sideSwapAssetIds === null || balancesLoading) return;
     if (!isVisible(deliverAsset)) {
       handleDeliverAssetSelect(Asset.fromId(AssetId.BTC));
       return;
@@ -464,6 +553,7 @@ export const SwapTab: React.FC = () => {
     }
   }, [
     sideSwapAssetIds,
+    balancesLoading,
     isVisible,
     deliverAsset,
     receiveAsset,
@@ -486,7 +576,7 @@ export const SwapTab: React.FC = () => {
   const handleContinue = useCallback(async () => {
     if (!deliverAsset || !receiveAsset) return;
 
-    if (validationError || wsError) return;
+    if (validationError || wsErrorBlocksContinue) return;
 
     setIsLoading(true);
     // Drop live market preview so Continue's getQuote owns the shared start_quotes stream.
@@ -531,7 +621,7 @@ export const SwapTab: React.FC = () => {
     swapType,
     navigation,
     validationError,
-    wsError,
+    wsErrorBlocksContinue,
     clearMarketQuote,
     getQuote,
     createOrder,
@@ -564,10 +654,14 @@ export const SwapTab: React.FC = () => {
         <View style={styles.topRow}>
           {/* Nothing spendable means Send Max would fill in 0 — which reads as an empty
               field with no error, while the balance above still shows a figure. */}
-          <SendMaxButton
-            onPress={handleSendMax}
-            disabled={isEstimatingSendMax || deliverAssetSpendable <= 0}
-          />
+          {isSideShiftPair && deliverAsset.isBTC() ? (
+            <View />
+          ) : (
+            <SendMaxButton
+              onPress={handleSendMax}
+              disabled={isEstimatingSendMax || deliverAssetSpendable <= 0}
+            />
+          )}
 
           {rate && (
             <UnitCurrencyChip

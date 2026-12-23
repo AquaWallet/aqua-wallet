@@ -1,4 +1,5 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { AquaListItem } from '../ListItem';
 import { AquaCountryFlag } from '../CountryFlag';
 import { SearchableList } from '../SearchableList/SearchableList';
@@ -28,15 +29,23 @@ export interface RegionSearchListProps {
   onSelectRegion: (region: Region) => void;
   renderItemTrailing: (region: Region) => React.ReactNode;
   selectedIso?: string;
+  pinnedIso?: string;
+  listContentStyle?: StyleProp<ViewStyle>;
 }
 
 export const RegionSearchList: React.FC<RegionSearchListProps> = ({
   onSelectRegion,
   renderItemTrailing,
   selectedIso,
+  pinnedIso,
+  listContentStyle,
 }) => {
   const { t } = useTranslation();
   const { regions, isLoading } = useRegions();
+  const orderedRegions = useMemo(() => {
+    const pinned = regions.find(region => region.iso === pinnedIso);
+    return pinned ? [pinned, ...regions.filter(region => region !== pinned)] : regions;
+  }, [regions, pinnedIso]);
   const renderRegionItem = useCallback(
     ({ item }: { item: Region }) => (
       <RegionItem item={item} renderTrailing={renderItemTrailing} onSelect={onSelectRegion} />
@@ -46,7 +55,7 @@ export const RegionSearchList: React.FC<RegionSearchListProps> = ({
 
   return (
     <SearchableList
-      items={regions}
+      items={orderedRegions}
       isLoading={isLoading}
       hint={t('searchTitle')}
       emptyTitle={t('regionSearchEmptyTitle')}
@@ -54,6 +63,7 @@ export const RegionSearchList: React.FC<RegionSearchListProps> = ({
       keyExtractor={item => item.iso}
       selectedId={selectedIso}
       renderItem={renderRegionItem}
+      listContentStyle={listContentStyle}
     />
   );
 };

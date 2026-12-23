@@ -57,6 +57,16 @@ const CLEAR_LIGHTNING_SEND_LOCKUP_CLAIMS = `UPDATE ${TABLES.swapOrders}
   WHERE swap_type = 'lightning_swap' AND from_asset = 'lbtc'
     AND claim_tx_hash = onchain_tx_hash`;
 
+/**
+ * A receive was written completed on the provider's "settled", which comes before the claim is on
+ * chain, so a row with no claim on record may hold an unclaimed lockup. Reopened, the chain check
+ * completes it or the claim is sent. `updated_at` stays: this is a repair, not activity.
+ */
+const REOPEN_LIGHTNING_RECEIVES_WITHOUT_CLAIM = `UPDATE ${TABLES.swapOrders}
+    SET status = 'claiming'
+  WHERE swap_type = 'lightning_swap' AND from_asset = 'lightning'
+    AND status = 'completed' AND claim_tx_hash IS NULL`;
+
 /** Ordered list of forward migrations. */
 export const MIGRATIONS: readonly MigrationStep[] = [
   // v2 — saved gift cards. Existing installs sit at user_version 1 and never
@@ -124,4 +134,13 @@ export const MIGRATIONS: readonly MigrationStep[] = [
 
   // v11 — Lightning sends that stored their lockup as the claim.
   { toVersion: 11, statements: [CLEAR_LIGHTNING_SEND_LOCKUP_CLAIMS] },
+
+  // v12 — the signed claim of a Lightning receive, so a claim that drops is sent again.
+  {
+    toVersion: 12,
+    statements: [`ALTER TABLE swap_orders ADD COLUMN claim_tx_hex TEXT`],
+  },
+
+  // v13 — Lightning receives completed with no claim on record.
+  { toVersion: 13, statements: [REOPEN_LIGHTNING_RECEIVES_WITHOUT_CLAIM] },
 ];

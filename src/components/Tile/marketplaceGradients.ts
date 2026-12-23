@@ -1,3 +1,4 @@
+import type { MarketplaceConfigColor } from '../../services/marketplace/types';
 import type { AquaGlowPalette, AquaGlowSpot } from '../Gradient/AquaGlowGradient';
 
 // Figma's blurred shapes as soft radial glows: Android can't blur this much. Positions are
@@ -325,16 +326,30 @@ const deriveTileColors = (brand: string, accent?: string): BrandTileColors => ({
   shade: shift(brand, { lightness: -0.35, saturation: -8 }),
 });
 
-export type MarketplaceTileColor = keyof typeof DS_TILES | { brand: string; accent?: string };
+export type MarketplaceTileColor =
+  | keyof typeof DS_TILES
+  | { brand: string; accent?: string }
+  | MarketplaceConfigColor;
 
 export const NEUTRAL_TILE_COLOR: MarketplaceTileColor = { brand: '#5B6B78' };
 
 const designTile = (key: keyof typeof DS_TILES): DesignTile => DS_TILES[key];
 
-export const marketplaceTileGradient = (color: MarketplaceTileColor): AquaGlowPalette =>
-  typeof color === 'string'
-    ? designTile(color).gradient
+// The config holds design's main, bright and first accent colors, and its deep color as the corner.
+const configGradient = ({
+  gradient: [main, bright, accent],
+  corner,
+}: MarketplaceConfigColor): AquaGlowPalette =>
+  glowBlob({ main, bright, deep: corner, accentA: accent, accentB: accent });
+
+export const marketplaceTileGradient = (color: MarketplaceTileColor): AquaGlowPalette => {
+  if (typeof color === 'string') {
+    return designTile(color).gradient;
+  }
+  return 'gradient' in color
+    ? configGradient(color)
     : brandGradient(deriveTileColors(color.brand, color.accent));
+};
 
 const rgbToHex = (rgb: Rgb) =>
   `#${rgb

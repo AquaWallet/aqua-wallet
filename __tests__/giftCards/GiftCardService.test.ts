@@ -1,16 +1,5 @@
 /** GiftCardService — the quote-then-order checkout and provider dispatch. */
 
-jest.mock('../../src/services/storage', () => ({
-  secureStorage: {
-    get: jest.fn(),
-    save: jest.fn(),
-    delete: jest.fn(),
-  },
-  SecureStorageKeys: {
-    giftCardTbcTokens: (walletId: string) => `giftcard_tbc_tokens_${walletId}`,
-  },
-}));
-
 import { GiftCardService } from '../../src/services/giftCards/GiftCardService';
 import { GiftCardPriceChangedError } from '../../src/services/giftCards/payment/errors';
 import { GiftCardPaymentMethodId } from '../../src/services/giftCards/payment/types';
@@ -34,22 +23,26 @@ const product: GiftCardProduct = {
 const quote = { amount: 40000, discount: 800, discountFiat: 0.5 };
 const order = {
   uuid: 'order-uuid',
-  payment: { method: GiftCardPaymentMethodId.ON_CHAIN, address: 'bc1qexample', amount: 40000 },
+  payment: {
+    method: GiftCardPaymentMethodId.LIGHTNING,
+    invoice: 'lnbc1example',
+    amount: 40000,
+    expiresAt: 1_900_000_000_000,
+  },
 };
 
 function makeProvider(
-  paymentMethods: GiftCardPaymentMethodId[] = [GiftCardPaymentMethodId.ON_CHAIN],
+  paymentMethods: GiftCardPaymentMethodId[] = [GiftCardPaymentMethodId.LIGHTNING],
 ) {
   return {
-    id: GiftCardProviderId.TBC,
+    id: GiftCardProviderId.USEBITCOIN,
     paymentMethods,
     collectsContact: true,
     listProducts: jest.fn(),
     getProduct: jest.fn(),
     quote: jest.fn().mockResolvedValue(quote),
     createOrder: jest.fn().mockResolvedValue(order),
-    listOrders: jest.fn(),
-    clearWallet: jest.fn().mockResolvedValue(undefined),
+    deviceOrders: { record: jest.fn(), markPaid: jest.fn(), sync: jest.fn() },
   };
 }
 
@@ -59,16 +52,16 @@ const serviceWith = (providers: Record<string, GiftCardProvider>) =>
 describe('prepareCheckout', () => {
   it('quotes first, reports the quote, then creates the order with the contact', async () => {
     const provider = makeProvider();
-    const service = serviceWith({ [GiftCardProviderId.TBC]: provider });
+    const service = serviceWith({ [GiftCardProviderId.USEBITCOIN]: provider });
     const onQuote = jest.fn();
 
     const checkout = await service.prepareCheckout(
-      GiftCardProviderId.TBC,
+      GiftCardProviderId.USEBITCOIN,
       'wallet-1',
       product,
       25,
       EMPTY_GIFT_CARD_CONTACT,
-      GiftCardPaymentMethodId.ON_CHAIN,
+      GiftCardPaymentMethodId.LIGHTNING,
       onQuote,
     );
 
@@ -89,28 +82,28 @@ describe('prepareCheckout', () => {
   it('propagates a quote failure without creating an order', async () => {
     const provider = makeProvider();
     provider.quote.mockRejectedValue(new Error('quote failed'));
-    const service = serviceWith({ [GiftCardProviderId.TBC]: provider });
+    const service = serviceWith({ [GiftCardProviderId.USEBITCOIN]: provider });
 
     await expect(
       service.prepareCheckout(
-        GiftCardProviderId.TBC,
+        GiftCardProviderId.USEBITCOIN,
         'wallet-1',
         product,
         25,
         EMPTY_GIFT_CARD_CONTACT,
-        GiftCardPaymentMethodId.ON_CHAIN,
+        GiftCardPaymentMethodId.LIGHTNING,
       ),
     ).rejects.toThrow('quote failed');
     expect(provider.createOrder).not.toHaveBeenCalled();
   });
 
   it('refuses a method the provider does not list, before asking it for a quote', async () => {
-    const provider = makeProvider();
-    const service = serviceWith({ [GiftCardProviderId.TBC]: provider });
+    const provider = makeProvider([]);
+    const service = serviceWith({ [GiftCardProviderId.USEBITCOIN]: provider });
 
     await expect(
       service.prepareCheckout(
-        GiftCardProviderId.TBC,
+        GiftCardProviderId.USEBITCOIN,
         'wallet-1',
         product,
         25,
@@ -121,38 +114,19 @@ describe('prepareCheckout', () => {
     expect(provider.quote).not.toHaveBeenCalled();
   });
 
-  it('rejects an order whose payment is for a different method than the one chosen', async () => {
-    const provider = makeProvider([
-      GiftCardPaymentMethodId.ON_CHAIN,
-      GiftCardPaymentMethodId.LIGHTNING,
-    ]);
-    const service = serviceWith({ [GiftCardProviderId.TBC]: provider });
-
-    await expect(
-      service.prepareCheckout(
-        GiftCardProviderId.TBC,
-        'wallet-1',
-        product,
-        25,
-        EMPTY_GIFT_CARD_CONTACT,
-        GiftCardPaymentMethodId.LIGHTNING,
-      ),
-    ).rejects.toThrow('returned a onChain order for lightning');
-  });
-
   const checkoutAt = (orderedAmount: number) => {
     const provider = makeProvider();
     provider.createOrder.mockResolvedValue({
       ...order,
       payment: { ...order.payment, amount: orderedAmount },
     });
-    return serviceWith({ [GiftCardProviderId.TBC]: provider }).prepareCheckout(
-      GiftCardProviderId.TBC,
+    return serviceWith({ [GiftCardProviderId.USEBITCOIN]: provider }).prepareCheckout(
+      GiftCardProviderId.USEBITCOIN,
       'wallet-1',
       product,
       25,
       EMPTY_GIFT_CARD_CONTACT,
-      GiftCardPaymentMethodId.ON_CHAIN,
+      GiftCardPaymentMethodId.LIGHTNING,
     );
   };
 
@@ -166,17 +140,5 @@ describe('prepareCheckout', () => {
     await expect(checkoutAt(quote.amount * 1.01)).resolves.toMatchObject({
       order: { payment: { amount: quote.amount * 1.01 } },
     });
-  });
-});
-
-describe('clearProviderSessions', () => {
-  it('clears every provider and still reports a failure', async () => {
-    const failing = makeProvider();
-    failing.clearWallet.mockRejectedValue(new Error('keychain unavailable'));
-    const other = makeProvider();
-    const service = serviceWith({ [GiftCardProviderId.TBC]: failing, other });
-
-    await expect(service.clearProviderSessions('wallet-1')).rejects.toThrow('keychain unavailable');
-    expect(other.clearWallet).toHaveBeenCalledWith('wallet-1');
   });
 });

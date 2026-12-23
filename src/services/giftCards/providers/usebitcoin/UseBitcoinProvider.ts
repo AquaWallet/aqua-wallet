@@ -4,7 +4,7 @@ import { appSettingsService } from '../../../settings/AppSettingsService';
 import { toSupportedLanguage } from '../../../settings/types';
 import { markdownToDescription } from '../../description';
 import { toPriceRange } from '../../giftCardAmounts';
-import type { DeviceOrdersGiftCardProvider } from '../../GiftCardProvider';
+import type { GiftCardProvider } from '../../GiftCardProvider';
 import { GiftCardPaymentMethodId } from '../../payment/types';
 import {
   GiftCardProviderId,
@@ -84,7 +84,7 @@ function toProduct(product: UseBitcoinProduct): GiftCardProduct | null {
   };
 }
 
-export class UseBitcoinProvider implements DeviceOrdersGiftCardProvider {
+export class UseBitcoinProvider implements GiftCardProvider {
   readonly id = GiftCardProviderId.USEBITCOIN;
   readonly paymentMethods = [GiftCardPaymentMethodId.LIGHTNING];
   readonly collectsContact = false;
@@ -161,11 +161,6 @@ export class UseBitcoinProvider implements DeviceOrdersGiftCardProvider {
       this.catalog.clear();
     }
     return order;
-  }
-
-  /** Anonymous access, so no session to forget; the wallet purge already deletes its stored orders. */
-  clearWallet(): Promise<void> {
-    return Promise.resolve();
   }
 }
 

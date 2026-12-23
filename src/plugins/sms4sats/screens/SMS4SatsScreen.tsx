@@ -7,14 +7,13 @@ import {
   AquaIcon,
   AquaListItem,
   AquaModalSheet,
-  AquaSegmentedControl,
+  AquaTabGroup,
   AquaTopAppBar,
   TransactionSupportRow,
   useAquaToast,
 } from '../../../components';
 import { Routes, useAppNavigation } from '../../../navigation';
 import { useAquaTheme } from '../../../theme/theme';
-import { AquaTypography } from '../../../theme/typography';
 import { AssetId, useTranslation } from '../../../services';
 import { SMS4SatsLogoIcon } from '../icon';
 import { SMS4SATS_TELEGRAM_URL } from '../urls';
@@ -155,8 +154,7 @@ export const SMS4SatsScreen: React.FC<{ service?: Sms4SatsInternalService }> = (
           </AquaCard.surface>
         ) : !detail || !order.activeOrder ? (
           <>
-            <AquaSegmentedControl
-              inactiveTextStyle={AquaTypography.body2}
+            <AquaTabGroup
               options={[
                 { value: 'buy', label: t('nativeBuysBuyTitle') },
                 { value: 'orders', label: t('sms4satsMyOrders') },

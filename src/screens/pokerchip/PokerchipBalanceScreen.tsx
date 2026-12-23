@@ -21,6 +21,7 @@ import { useLaunchUrl } from '../../hooks';
 import { Routes, useAppNavigation } from '../../navigation';
 import type { RootStackParamList } from '../../navigation/types';
 import {
+  useApp,
   useErrorMessage,
   useExchangeRate,
   FeatureFlagKeys,
@@ -34,6 +35,8 @@ import {
   useChipSweepReadiness,
   type ChipSweepBlocker,
 } from '../../services/pokerchip';
+import { useWalletSettings } from '../../services/settings/hooks';
+import { blockExplorerAddressUrl } from '../../services/settings/types';
 import { useAquaTheme } from '../../theme/theme';
 
 const CHIP_ILLUSTRATION_SIZE = 160;
@@ -50,6 +53,8 @@ export const PokerchipBalanceScreen: React.FC = () => {
   const { formatError, formatErrorDetail } = useErrorMessage();
   const { showToast } = useAquaToast();
   const { flags } = useFeatureFlags();
+  const { currentWallet } = useApp();
+  const { blockExplorer } = useWalletSettings(currentWallet?.id ?? '');
   const { has: hasSweepKey, clear: clearSweepKey } = useSweepKey();
   const [showPeelWarning, setShowPeelWarning] = useState(false);
 
@@ -108,7 +113,9 @@ export const PokerchipBalanceScreen: React.FC = () => {
     }, [canSweep, chip, clearSweepKey, hasSweepKey, isLoading, navigation, reread]),
   );
 
-  const openExplorer = useLaunchUrl(chip?.explorerUrl);
+  const openExplorer = useLaunchUrl(
+    chip ? blockExplorerAddressUrl(blockExplorer, chip.address, chip.chain) : undefined,
+  );
 
   const closeToLanding = () => navigation.popTo(Routes.POKERCHIP);
 

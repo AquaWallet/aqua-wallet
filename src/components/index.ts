@@ -87,7 +87,7 @@ export * from './Banner/AquaBanner';
 
 export * from './AquaSkeleton';
 
-export * from './SegmentedControl';
+export * from './TabGroup';
 
 export * from './EmptyListState/EmptyListState';
 

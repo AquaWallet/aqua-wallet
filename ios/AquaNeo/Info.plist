@@ -56,8 +56,6 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>AQUA needs camera access to scan QR codes for sending and receiving payments.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>AQUA uses your location to show nearby businesses that accept Bitcoin on BTC Map.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>AQUA needs photo library access to import QR codes saved as images, so you can scan invoices and addresses from screenshots.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -1,5 +1,6 @@
 import { CurrencyCode } from '../utils/types';
 import { FIAT_CURRENCIES } from '../utils/currencies.data';
+import { getCurrencyForCountry } from '../utils/helpers';
 import { t } from '../../i18n';
 import { PriceTimeframe } from './types';
 import type { CurrencyDisplayInfo } from './types';
@@ -67,6 +68,13 @@ export function formatTrendLabel(
  */
 export function getDefaultExchangeSource(currency: CurrencyCode): ExchangeRateSource {
   return DEFAULT_EXCHANGE_SOURCES[currency] || ExchangeRateSource.COINGECKO;
+}
+
+export function getCountryReferenceCurrency(
+  countryIso: string,
+): { currency: CurrencyCode; source: ExchangeRateSource } | null {
+  const currency = getCurrencyForCountry(countryIso);
+  return currency ? { currency, source: getDefaultExchangeSource(currency) } : null;
 }
 
 export function formatSourceName(source: string): string {

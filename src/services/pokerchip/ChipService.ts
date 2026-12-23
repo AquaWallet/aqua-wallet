@@ -1,10 +1,8 @@
-import { BLOCKSTREAM_INFO_BASE_URL } from '../../config/urls';
 import { logger } from '../../utils/logger';
+import { esploraClient, type EsploraUtxo } from '../esplora/EsploraClient';
 import { Asset, AssetId } from '../wallet/types';
 import { detectChipChain, normalizeChipScan, type ChipChain } from './chipAddress';
 import {
-  ChipBroadcastRejectedError,
-  ChipExplorerUnavailableError,
   ChipUnknownAssetError,
   ChipUnreadableAmountError,
   ChipUnsupportedAddressError,
@@ -15,14 +13,7 @@ const LOG_TAG = 'ChipService';
 const EXPLORER_TIMEOUT_MS = 15000;
 /** A broadcast has to reach a miner, not just an index, so it gets longer than a read. */
 const BROADCAST_TIMEOUT_MS = 30000;
-/**
- * How Esplora words a refusal that comes from the node itself. A gateway error or a proxy's page
- * comes from something in front of the node and says nothing about the transaction.
- */
-const NODE_REFUSAL_PREFIX = 'sendrawtransaction RPC error';
-const HEX_DIGITS = /^[0-9a-f]+$/i;
 const TXID_HEX = /^[0-9a-f]{64}$/i;
-const UNEXPECTED_RESPONSE = 'Explorer returned an unexpected response';
 
 export interface ChipUtxo {
   txid: string;
@@ -45,17 +36,6 @@ export interface ChipBalance {
    * entry it cannot spend.
    */
   otherOutputs: number;
-  explorerUrl: string;
-}
-
-/** One entry of Esplora's `/address/{addr}/utxo` response. */
-interface EsploraUtxo {
-  txid?: string;
-  vout?: number;
-  value?: number;
-  /** Liquid only, and only for unconfidential outputs. */
-  asset?: string;
-  status?: { confirmed?: boolean };
 }
 
 function toChipUtxos(utxos: EsploraUtxo[]): ChipUtxo[] {
@@ -80,66 +60,6 @@ function toChipUtxos(utxos: EsploraUtxo[]): ChipUtxo[] {
 }
 
 export class ChipService {
-  /** Bitcoin lives at the root; Liquid is namespaced under /liquid. */
-  private explorerBase(chain: ChipChain): string {
-    return chain === 'bitcoin' ? BLOCKSTREAM_INFO_BASE_URL : `${BLOCKSTREAM_INFO_BASE_URL}/liquid`;
-  }
-
-  private async fetchWithTimeout(
-    url: string,
-    timeoutMs: number,
-    init?: Omit<RequestInit, 'signal'>,
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      return await fetch(url, { ...init, signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
-
-  /**
-   * One Esplora GET whose OK response `read` turns into a value. Whatever goes wrong on the way,
-   * from the network to a body `read` refuses, is the explorer being unavailable.
-   */
-  private async readExplorer<T>(url: string, read: (response: Response) => Promise<T>): Promise<T> {
-    try {
-      const response = await this.fetchWithTimeout(url, EXPLORER_TIMEOUT_MS);
-
-      if (!response.ok) {
-        throw new ChipExplorerUnavailableError(
-          `HTTP ${response.status} ${response.statusText}`.trim(),
-        );
-      }
-
-      return await read(response);
-    } catch (error) {
-      if (error instanceof ChipExplorerUnavailableError) throw error;
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new ChipExplorerUnavailableError(detail);
-    }
-  }
-
-  private utxoUrl(address: string, chain: ChipChain): string {
-    return `${this.explorerBase(chain)}/api/address/${address}/utxo`;
-  }
-
-  private explorerUrl(address: string, chain: ChipChain): string {
-    return `${this.explorerBase(chain)}/address/${address}`;
-  }
-
-  private async fetchUtxos(address: string, chain: ChipChain): Promise<EsploraUtxo[]> {
-    return this.readExplorer(this.utxoUrl(address, chain), async response => {
-      const body: unknown = await response.json();
-      if (!Array.isArray(body)) {
-        throw new ChipExplorerUnavailableError(UNEXPECTED_RESPONSE);
-      }
-
-      return body as EsploraUtxo[];
-    });
-  }
-
   /** Read what a chip holds. A reloaded chip has several UTXOs but is still one balance. */
   async readChip(scanned: string): Promise<ChipBalance> {
     const address = normalizeChipScan(scanned);
@@ -152,8 +72,7 @@ export class ChipService {
 
     logger.info(LOG_TAG, `Reading ${chain} chip`);
 
-    const utxos = await this.fetchUtxos(address, chain);
-    const explorerUrl = this.explorerUrl(address, chain);
+    const utxos = await esploraClient.addressUtxos(chain, address, EXPLORER_TIMEOUT_MS);
 
     if (utxos.length === 0) {
       return {
@@ -163,7 +82,6 @@ export class ChipService {
         amount: 0,
         utxos: [],
         otherOutputs: 0,
-        explorerUrl,
       };
     }
 
@@ -199,93 +117,27 @@ export class ChipService {
       amount,
       utxos: spendable,
       otherOutputs: utxos.length - spendable.length,
-      explorerUrl,
     };
   }
 
-  /** Rejects with ChipExplorerUnavailableError when the explorer cannot answer. */
   async isChipSwept(chip: ChipBalance): Promise<boolean> {
-    const spent = await Promise.all(chip.utxos.map(utxo => this.isOutputSpent(utxo, chip.chain)));
+    const spent = await Promise.all(
+      chip.utxos.map(({ txid, vout }) =>
+        esploraClient.isOutputSpent(chip.chain, txid, vout, EXPLORER_TIMEOUT_MS),
+      ),
+    );
     const unspent = spent.filter(isSpent => !isSpent).length;
 
     logger.info(LOG_TAG, `${unspent} of ${chip.utxos.length} chip output(s) not reported spent`);
     return unspent === 0;
   }
 
-  /**
-   * Esplora also answers `{"spent":false}` for an output of a transaction it does not know, so an
-   * output whose funding transaction was replaced or dropped reads as not spent.
-   */
-  private async isOutputSpent({ txid, vout }: ChipUtxo, chain: ChipChain): Promise<boolean> {
-    return this.readExplorer(
-      `${this.explorerBase(chain)}/api/tx/${txid}/outspend/${vout}`,
-      async response => {
-        const body: unknown = await response.json();
-        const spent = (body as { spent?: unknown } | null)?.spent;
-        if (typeof spent !== 'boolean') {
-          throw new ChipExplorerUnavailableError(UNEXPECTED_RESPONSE);
-        }
-
-        return spent;
-      },
-    );
-  }
-
-  /** A transaction's raw hex, lowercased; every failure is a ChipExplorerUnavailableError. */
   async fetchTxHex(txid: string, chain: ChipChain): Promise<string> {
-    return this.readExplorer(`${this.explorerBase(chain)}/api/tx/${txid}/hex`, async response => {
-      const hex = (await response.text()).trim();
-      if (hex.length % 2 !== 0 || !HEX_DIGITS.test(hex)) {
-        throw new ChipExplorerUnavailableError(UNEXPECTED_RESPONSE);
-      }
-
-      return hex.toLowerCase();
-    });
+    return esploraClient.txHex(chain, txid, EXPLORER_TIMEOUT_MS);
   }
 
-  /**
-   * Publish a signed transaction. Esplora speaks text/plain both ways: a txid on success, and
-   * on a 400 the node's own reason for refusing it. Any other failure leaves the transaction's
-   * fate unknown, so it is reported as the explorer being unavailable, never as a refusal.
-   */
   async broadcast(rawHex: string, chain: ChipChain): Promise<string> {
-    try {
-      const response = await this.fetchWithTimeout(
-        `${this.explorerBase(chain)}/api/tx`,
-        BROADCAST_TIMEOUT_MS,
-        { method: 'POST', body: rawHex },
-      );
-      const body = (await response.text()).trim();
-
-      if (response.ok) {
-        logger.info(LOG_TAG, 'Sweep broadcast accepted');
-        return body;
-      }
-
-      if (response.status === 400 && body.startsWith(NODE_REFUSAL_PREFIX)) {
-        logger.warn(LOG_TAG, 'Node refused the sweep');
-        throw new ChipBroadcastRejectedError(body);
-      }
-
-      logger.warn(
-        LOG_TAG,
-        `Broadcast failed with HTTP ${response.status} and no word from the node`,
-      );
-      throw new ChipExplorerUnavailableError(
-        `HTTP ${response.status} ${response.statusText}`.trim(),
-      );
-    } catch (error) {
-      if (error instanceof ChipBroadcastRejectedError) throw error;
-      if (error instanceof ChipExplorerUnavailableError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new ChipExplorerUnavailableError(
-          `Broadcast timed out after ${BROADCAST_TIMEOUT_MS}ms`,
-        );
-      }
-      throw new ChipExplorerUnavailableError(
-        error instanceof Error ? error.message : String(error),
-      );
-    }
+    return esploraClient.broadcast(chain, rawHex, BROADCAST_TIMEOUT_MS);
   }
 
   /**

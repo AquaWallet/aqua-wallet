@@ -299,6 +299,12 @@ describe('Settings layer (real SQL via node:sqlite mock)', () => {
       });
       expect((await walletSettingsService.getSettings('w1')).themeMode).toBe('dark');
     });
+
+    it('reads a region saved as LN as XL', async () => {
+      await walletSettingsService.setValue('w1', WalletSettingKeys.region, 'LN');
+
+      expect((await walletSettingsService.getSettings('w1')).region).toBe('XL');
+    });
   });
 
   describe('FeatureFlagsService', () => {

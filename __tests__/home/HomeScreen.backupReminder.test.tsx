@@ -2,7 +2,6 @@
 import React from 'react';
 import { render, act, fireEvent } from '@testing-library/react-native';
 import { Routes } from '../../src/navigation/types';
-import { ModalType } from '../../src/contexts/ModalContext';
 
 type ReminderState = { isLoadPending: boolean; isReminderShownThisLoad: boolean };
 
@@ -21,7 +20,7 @@ let mockIsDue: boolean;
 const mockTakeLoadDecision = jest.fn(async () => decide(mockIsDue));
 
 let mockIsFocused: boolean;
-let mockCurrentModal: ModalType;
+let mockIsIdle: boolean;
 let mockGiftPromptDue: boolean;
 let mockBiometricNoticeDue: boolean;
 const mockNavigate = jest.fn();
@@ -35,7 +34,6 @@ jest.mock('../../src/navigation', () => ({
   }),
   useRoute: () => ({ params: undefined }),
   useIsFocused: () => mockIsFocused,
-  useNavigationState: () => true,
 }));
 
 // Ships ESM that jest's transformIgnorePatterns does not cover.
@@ -53,6 +51,8 @@ jest.mock('../../src/services', () => ({
   useWalletSettings: () => ({ region: null, balanceVisibility: 'visible', setValue: jest.fn() }),
   useRegisterLightningAddress: jest.fn(),
   useMarketplaceTilesPrefetch: () => jest.fn(),
+  useFeatureFlags: () => ({ flags: {} }),
+  FeatureFlagKeys: { backupReminderCountdown: 'backupReminderCountdown' },
   useTranslation: () => ({ t: (key: string) => key }),
   useLightningAddress: () => ({ shouldPromptGiftOpen: mockGiftPromptDue }),
   useFlutterMigration: () => ({
@@ -73,8 +73,7 @@ jest.mock('../../src/services', () => ({
 }));
 
 jest.mock('../../src/contexts', () => ({
-  ModalType: jest.requireActual('../../src/contexts/ModalContext').ModalType,
-  useModal: () => ({ currentModal: mockCurrentModal, setCurrentModal: jest.fn() }),
+  useAppSheets: () => ({ isIdle: mockIsIdle, show: jest.fn() }),
 }));
 
 jest.mock('../../src/services/pin/hooks/usePinAuth', () => ({
@@ -101,25 +100,13 @@ jest.mock('../../src/components/BottomNavBar/BottomNavBar', () => {
   };
 });
 
-// A visible sheet renders its title, so a test can tell it is on screen. Its onHidden is kept so a
-// test can finish the close animation on purpose.
-const mockSheetOnHidden = new Map<string, (() => void) | undefined>();
+// A visible sheet renders its title, so a test can tell it is on screen.
 jest.mock('../../src/components', () => {
   const { createElement } = require('react');
   const { Text } = require('react-native');
   return {
-    AquaModalSheet: ({
-      visible,
-      title,
-      onHidden,
-    }: {
-      visible: boolean;
-      title: string;
-      onHidden?: () => void;
-    }) => {
-      mockSheetOnHidden.set(title, onHidden);
-      return visible ? createElement(Text, null, title) : null;
-    },
+    AquaModalSheet: ({ visible, title }: { visible: boolean; title: string }) =>
+      visible ? createElement(Text, null, title) : null,
   };
 });
 
@@ -138,7 +125,7 @@ jest.mock('../../src/screens/home/SwapTab', () => mockStubs());
 jest.mock('../../src/screens/home/MarketplaceTab', () => mockStubs());
 jest.mock('../../src/screens/home/SettingsTab', () => mockStubs());
 jest.mock('../../src/hooks', () => ({
-  useNavigationBarColor: jest.fn(),
+  useNavigationBarIconStyle: jest.fn(),
   useIsScreenVisible: () => mockIsFocused,
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -171,11 +158,10 @@ beforeEach(() => {
   mockReminderState = { isLoadPending: false, isReminderShownThisLoad: false };
   mockIsDue = true;
   mockIsFocused = true;
-  mockCurrentModal = ModalType.NONE;
+  mockIsIdle = true;
   mockGiftPromptDue = false;
   mockBiometricNoticeDue = false;
   mockNavigate.mockClear();
-  mockSheetOnHidden.clear();
   mockTakeLoadDecision.mockClear();
 });
 
@@ -211,20 +197,15 @@ describe('a new load after 5+ minutes away', () => {
     expect(reminderShown()).toBe(false);
   });
 
-  it('that lands on the Wallet tab under a Home sheet, shows the reminder once it is gone', async () => {
-    mockCurrentModal = ModalType.SWAP_COMPLETE;
+  it('that lands on the Wallet tab under an app sheet, shows the reminder once it is gone', async () => {
+    mockIsIdle = false;
     const screen = await renderAppearedHome();
-    expect(screen.queryByText('homeSwapCompleteTitle')).not.toBeNull();
     await startNewLoad();
     expect(reminderShown()).toBe(false);
 
-    // Closing: currentModal is cleared before the sheet's Modal and blur are gone.
-    mockCurrentModal = ModalType.NONE;
+    mockIsIdle = true;
     await screen.rerender(<HomeScreen />);
     await act(async () => {});
-    expect(reminderShown()).toBe(false);
-
-    await act(async () => mockSheetOnHidden.get('homeSwapCompleteTitle')?.());
     expect(mockTakeLoadDecision).toHaveBeenCalledWith('w1', expect.any(Function));
     expect(reminderPushes()).toBe(1);
   });

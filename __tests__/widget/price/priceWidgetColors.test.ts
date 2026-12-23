@@ -14,8 +14,7 @@ const ASSETS = path.resolve(
 
 // The widget can't read the RN theme, so its asset catalog copies these values.
 const EXPECTED: Record<string, { light: string; dark: string }> = {
-  SurfacePrimary: { light: LightColors.surfacePrimary, dark: DarkColors.surfacePrimary },
-  SurfaceSecondary: { light: LightColors.surfaceSecondary, dark: DarkColors.surfaceSecondary },
+  WidgetBackground: { light: LightColors.surfacePrimary, dark: DarkColors.surfaceBackground },
   TextPrimary: { light: LightColors.textPrimary, dark: DarkColors.textPrimary },
   TextSecondary: { light: LightColors.textSecondary, dark: DarkColors.textSecondary },
   AccentSuccess: { light: LightColors.accentSuccess, dark: DarkColors.accentSuccess },

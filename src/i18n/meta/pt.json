@@ -453,7 +453,10 @@
     "approved": true
   },
   "receive": {
-    "approved": true
+    "approved": false
+  },
+  "receiveAddressLoadError": {
+    "approved": false
   },
   "receiveAssetScreenCopyAddressButton": {
     "approved": true
@@ -486,9 +489,6 @@
     "approved": true
   },
   "recipientGets": {
-    "approved": true
-  },
-  "redeposited": {
     "approved": true
   },
   "redepositing": {
@@ -540,7 +540,7 @@
     "approved": true
   },
   "send": {
-    "approved": true
+    "approved": false
   },
   "sendAddressBoltzInvoiceError": {
     "approved": true
@@ -1010,15 +1010,6 @@
     "approved": false
   },
   "btcMapLoadingPrice": {
-    "approved": false
-  },
-  "btcMapLocationPermissionMessage": {
-    "approved": false
-  },
-  "btcMapLocationPermissionTitle": {
-    "approved": false
-  },
-  "btcMapMyLocation": {
     "approved": false
   },
   "btcMapNoComments": {

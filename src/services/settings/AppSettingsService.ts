@@ -16,6 +16,7 @@ import {
   AppSettingKeys,
   FEATURE_FLAG_PREFIX,
   FLUTTER_MIGRATION_STATE_KEY,
+  MARKETPLACE_TILES_PREFIX,
   REMOTE_OVERRIDE_PREFIX,
   type AppSettingKey,
 } from './keys';
@@ -34,6 +35,7 @@ const LOG_TAG = 'AppSettingsService';
 const isForeignRow = (propName: string): boolean =>
   propName.startsWith(FEATURE_FLAG_PREFIX) ||
   propName.startsWith(REMOTE_OVERRIDE_PREFIX) ||
+  propName.startsWith(MARKETPLACE_TILES_PREFIX) ||
   propName === FLUTTER_MIGRATION_STATE_KEY;
 
 /** Applies one stored EAV string onto the typed settings object. */

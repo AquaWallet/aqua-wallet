@@ -1,7 +1,6 @@
 import { AssetId } from '../wallet/types';
 import { Asset } from '../wallet/types';
-import { isAssetEnabled } from '../wallet/assetUtils';
-import type { AssetPreferences } from '../settings/types';
+import type { AssetVisibility } from '../wallet/assetUtils';
 import type { LocalizableError } from '../errors/LocalizableError';
 
 // ============================================
@@ -17,9 +16,18 @@ export enum SwapOrderStatus {
   PROCESSING = 'processing',
   EXCHANGING = 'exchanging',
   SENDING = 'sending',
+  /**
+   * Lightning receive only: the payer's side is final and the claim is not yet confirmed. The swap
+   * stays watched and its keys stay, because a claim that drops from the mempool has to be sent
+   * again.
+   */
+  CLAIMING = 'claiming',
   COMPLETED = 'completed',
   FAILED = 'failed',
-  /** No broadcast was attempted; retain recovery data for an explicit payment retry. */
+  /**
+   * Nothing reached the lockup: no broadcast was attempted, or the swap expired and the explorer
+   * shows the lockup address never funded. Final; recovery data is kept.
+   */
   ABANDONED = 'abandoned',
   REFUNDING = 'refunding',
   REFUNDED = 'refunded',
@@ -129,6 +137,7 @@ export interface SwapQuote<T = Record<string, unknown>> {
    */
   networkFee: number;
   serviceFee: number;
+  includedFeePercent?: number;
   /**
    * Denomination of `serviceFee`. Defaults to `sendAsset`. Market atomic `server_fee` is in the
    * market's fee asset (L-BTC), which may differ from the send asset.
@@ -251,7 +260,7 @@ export interface ValidateSwapParams {
  * Defines which assets can be swapped to which other assets
  */
 export const SWAP_PAIRS: Record<AssetId, Asset[]> = {
-  [AssetId.BTC]: [Asset.fromId(AssetId.LBTC)],
+  [AssetId.BTC]: [Asset.fromId(AssetId.LBTC), Asset.fromId(AssetId.USDT_LIQUID)],
   // L-BTC can peg to BTC or swap to Liquid assets (order = receive-dropdown order)
   [AssetId.LBTC]: [
     Asset.fromId(AssetId.BTC),
@@ -260,7 +269,11 @@ export const SWAP_PAIRS: Record<AssetId, Asset[]> = {
     Asset.fromId(AssetId.EURX),
     Asset.fromId(AssetId.MEXAS),
   ],
-  [AssetId.USDT_LIQUID]: [Asset.fromId(AssetId.LBTC), Asset.fromId(AssetId.DEPIX)],
+  [AssetId.USDT_LIQUID]: [
+    Asset.fromId(AssetId.LBTC),
+    Asset.fromId(AssetId.DEPIX),
+    Asset.fromId(AssetId.BTC),
+  ],
   [AssetId.DEPIX]: [Asset.fromId(AssetId.LBTC), Asset.fromId(AssetId.USDT_LIQUID)],
   [AssetId.EURX]: [Asset.fromId(AssetId.LBTC)],
   [AssetId.MEXAS]: [Asset.fromId(AssetId.LBTC)],
@@ -310,15 +323,12 @@ export function getDefaultSwapPair(
   const lbtc = Asset.fromId(AssetId.LBTC);
   const deliver =
     getSpendable(lbtc) > 0 ? lbtc : deliverOptions.find(a => getSpendable(a) > 0) ?? lbtc;
-  return { deliver, receive: getDefaultSwapReceive(getReceiveOptions(deliver)) };
+  return { deliver, receive: getDefaultSwapReceive(deliver, getReceiveOptions(deliver)) };
 }
 
-export function getDefaultSwapReceive(receiveOptions: readonly Asset[]): Asset {
-  return (
-    receiveOptions.find(a => a.isUsdtLiquid()) ??
-    receiveOptions[0] ??
-    Asset.fromId(AssetId.USDT_LIQUID)
-  );
+export function getDefaultSwapReceive(deliver: Asset, receiveOptions: readonly Asset[]): Asset {
+  const defaults = receiveOptions.filter(receive => !isBtcLusdtShiftPair(deliver, receive));
+  return defaults.find(a => a.isUsdtLiquid()) ?? defaults[0] ?? Asset.fromId(AssetId.USDT_LIQUID);
 }
 
 /**
@@ -333,18 +343,21 @@ export function isMarketOnlySwapPair(from: Asset, to: Asset): boolean {
   );
 }
 
+export function isBtcLusdtShiftPair(from: Asset, to: Asset): boolean {
+  return (from.isBTC() && to.isUsdtLiquid()) || (from.isUsdtLiquid() && to.isBTC());
+}
+
 /**
  * Whether an asset should appear in the Swap tab's deliver/receive lists.
  *
- * Composes two gates — region/manage-assets enablement ∩ the SideSwap asset registry
+ * Composes two gates — what the wallet shows (`useAssetVisibility`) ∩ the SideSwap asset registry
  * (minus MEX) — with two deliberate deviations documented inline:
  * - BTC/L-BTC are always shown (peg backbone) so the default pair never breaks while loading.
- * - L-USDt is always shown (not registry-gated) so a registry-fetch failure can't hide the
- *   existing L-BTC ↔ L-USDt flow.
+ * - L-USDt is not registry-gated, so a registry-fetch failure can't hide the L-BTC ↔ L-USDt flow.
  */
 export function isSwapAssetVisible(
   asset: Asset,
-  assetPreferences: AssetPreferences,
+  visibility: Pick<AssetVisibility, 'isVisible'>,
   sideSwapAssetIds: Set<string> | null,
 ): boolean {
   if (asset.isBTC() || asset.isLBTC()) {
@@ -354,9 +367,9 @@ export function isSwapAssetVisible(
     return false;
   }
   if (asset.isUsdtLiquid()) {
-    return true;
+    return visibility.isVisible(asset);
   }
-  if (!isAssetEnabled(asset, assetPreferences)) {
+  if (!visibility.isVisible(asset)) {
     return false;
   }
   return sideSwapAssetIds ? sideSwapAssetIds.has(asset.toLiquidId()) : false;
@@ -377,6 +390,10 @@ export function getSwapType(from: Asset, to: Asset): SwapType | null {
 
   // Cross-chain swap: alt-USDt → L-USDt (receive) or L-USDt → alt-USDt (send)
   if ((from.isAltUsdt() && to.isUsdtLiquid()) || (from.isUsdtLiquid() && to.isAltUsdt())) {
+    return SwapType.CROSS_CHAIN_SWAP;
+  }
+
+  if (isBtcLusdtShiftPair(from, to)) {
     return SwapType.CROSS_CHAIN_SWAP;
   }
 

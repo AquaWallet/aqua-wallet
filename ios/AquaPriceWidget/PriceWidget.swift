@@ -4,12 +4,13 @@ import WidgetKit
 @main
 struct AquaPriceWidgets: WidgetBundle {
   var body: some Widget {
-    AquaPriceWidget()
-    // A bundle can only include a widget conditionally from iOS 16.1, and a widget without
-    // families can hide every widget in the bundle, so the chart variant starts at 16.1.
+    // Bundle order is the Lock Screen gallery order. A bundle can only include a widget
+    // conditionally from iOS 16.1, and a widget without families can hide every widget in the
+    // bundle, so the chart variant starts at 16.1.
     if #available(iOSApplicationExtension 16.1, *) {
       AquaPriceChartWidget()
     }
+    AquaPriceWidget()
   }
 }
 
@@ -29,7 +30,7 @@ struct AquaPriceWidget: Widget {
   }
 
   private var families: [WidgetFamily] {
-    let homeScreen: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+    let homeScreen: [WidgetFamily] = [.systemSmall, .systemMedium]
     if #available(iOSApplicationExtension 16.0, *) {
       return homeScreen + [.accessoryCircular, .accessoryRectangular, .accessoryInline]
     }

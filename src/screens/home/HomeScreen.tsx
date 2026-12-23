@@ -1,25 +1,8 @@
-/**
- * - Hosts the bottom-tab router (Wallet/Swap/Marketplace/Settings) and 7 of the 12
- *   ModalContext-driven modal sheets (wallet restored/created, backup verified, swap
- *   initiated/complete/failed, JAN3 account linked).
- * - The rest (wallet delete/deleted, add-passcode warning, backup quiz failed, JAN3 logout
- *   confirm) share the same ModalContext state but render locally from their own screens
- *   (WalletDetailsScreen, SecuritySettingsScreen, BackupQuizScreen, SettingsTab).
- * - One local sheet: the one-time notice that the Flutter biometric-only lock was dropped.
- */
-
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAquaTheme } from '../../theme/theme';
-import {
-  useAppNavigation,
-  useRoute,
-  useIsFocused,
-  useNavigationState,
-  Routes,
-  HomeTab,
-} from '../../navigation';
+import { useAppNavigation, useRoute, useIsFocused, Routes, HomeTab } from '../../navigation';
 import { AquaNavBar, AquaNavBarItemConfig } from '../../components/BottomNavBar/BottomNavBar';
 import { AquaIcon } from '../../components/Icon/AquaIcon';
 import { AquaHeader } from '../../components/Header/AquaHeader';
@@ -36,6 +19,8 @@ import {
   useFlutterMigration,
   useBackupReminder,
   useMarketplaceTilesPrefetch,
+  useFeatureFlags,
+  FeatureFlagKeys,
   WalletSettingKeys,
 } from '../../services';
 import type { BalanceVisibility } from '../../services';
@@ -46,10 +31,11 @@ import { useThrottledRefresh } from './useThrottledRefresh';
 import { SwapTab } from './SwapTab';
 import { MarketplaceTab } from './MarketplaceTab';
 import { SettingsTab } from './SettingsTab';
-import { useModal, ModalType } from '../../contexts';
+import { BackupReminderCountdown } from './BackupReminderCountdown';
+import { useAppSheets } from '../../contexts';
 import { logger } from '../../utils/logger';
 import { AquaModalSheet } from '../../components';
-import { useNavigationBarColor } from '../../hooks';
+import { useNavigationBarIconStyle } from '../../hooks';
 
 const LOG_TAG = 'HomeScreen';
 
@@ -58,29 +44,25 @@ const APPEAR_FALLBACK_MS = 1500;
 
 type BiometricNoticeAnswer = 'addPasscode' | 'notNow';
 
-const HOME_SHEETS = [
-  ModalType.WALLET_RESTORED,
-  ModalType.WALLET_CREATED,
-  ModalType.BACKUP_VERIFIED,
-  ModalType.SWAP_INITIATED,
-  ModalType.SWAP_COMPLETE,
-  ModalType.SWAP_FAILED,
-  ModalType.JAN3_ACCOUNT_LINKED,
-] as const;
-type HomeSheet = (typeof HOME_SHEETS)[number];
-const isHomeSheet = (type: ModalType): type is HomeSheet =>
-  (HOME_SHEETS as readonly ModalType[]).includes(type);
-
 export const HomeScreen: React.FC = () => {
   const { theme } = useAquaTheme();
   const navigation = useAppNavigation();
   const [selectedTab, setSelectedTab] = useState<HomeTab>(HomeTab.WALLET);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const { fiatValuation, isLoading: isWalletLoading, refetch: refetchWallet } = useWallet();
-  const { currentModal, setCurrentModal, swapError, swapErrorDetail, swapOrderId, swapRetry } =
-    useModal();
+  const { isIdle } = useAppSheets();
   const { currentWallet, getLiquidNetwork, getBitcoinNetwork } = useApp();
   const networkStatus = useConnectionHealth(getLiquidNetwork(), getBitcoinNetwork());
-  const { region, balanceVisibility, setValue } = useWalletSettings(currentWallet?.id ?? '');
+  const {
+    region,
+    balanceVisibility,
+    isBackedUp,
+    hasReceivedFunds,
+    backupReminderSnoozedUntil,
+    backupReminderFirstSkipAt,
+    setValue,
+  } = useWalletSettings(currentWallet?.id ?? '');
+  const { flags } = useFeatureFlags();
   const isBalanceVisible = balanceVisibility === 'visible';
   const { format } = useUtils();
   const { t } = useTranslation();
@@ -90,7 +72,7 @@ export const HomeScreen: React.FC = () => {
 
   const autoRefresh = useThrottledRefresh(refetchWallet);
 
-  const prefetchMarketplaceTiles = useMarketplaceTilesPrefetch();
+  const prefetchMarketplaceTiles = useMarketplaceTilesPrefetch(region);
 
   useRefreshOnReturn(() => {
     prefetchMarketplaceTiles();
@@ -146,30 +128,11 @@ export const HomeScreen: React.FC = () => {
     hasAppeared &&
     biometricNoticeOwed &&
     isFocused &&
-    currentModal === ModalType.NONE &&
+    isIdle &&
     (!isBackupReminderLoadPending || isBiometricNoticeOnScreen);
   useEffect(() => {
     if (showBiometricNotice) setIsBiometricNoticeOnScreen(true);
   }, [showBiometricNotice]);
-
-  // A reset keeps the replaced Home mounted through its exit; a sheet it opens then is unmounted
-  // still open, which can leave Android's tabs undrawn and untappable until a restart.
-  const isInStack = useNavigationState(state => state.routes.some(r => r.key === route.key));
-  // Prevent Android Home from fading when sheets open during its entrance animation.
-  const isModalShown = (type: ModalType) =>
-    (hasAppeared || (!isFocused && isInStack)) && currentModal === type;
-
-  // currentModal clears as a sheet starts closing; its Modal and blur are gone only at onHidden.
-  const [homeSheetOnScreen, setHomeSheetOnScreen] = useState<HomeSheet | null>(null);
-  const shownHomeSheet =
-    isHomeSheet(currentModal) && isModalShown(currentModal) ? currentModal : null;
-  useEffect(() => {
-    if (shownHomeSheet) setHomeSheetOnScreen(shownHomeSheet);
-  }, [shownHomeSheet]);
-  const homeSheet = (type: HomeSheet) => ({
-    visible: isModalShown(type),
-    onHidden: () => setHomeSheetOnScreen(onScreen => (onScreen === type ? null : onScreen)),
-  });
 
   // Set on an answer and cleared once the sheet is gone, so nothing navigates while it closes.
   const [biometricNoticeAnswer, setBiometricNoticeAnswer] = useState<BiometricNoticeAnswer | null>(
@@ -209,11 +172,7 @@ export const HomeScreen: React.FC = () => {
   const landedWalletId =
     isFocused && selectedTab === HomeTab.WALLET ? currentWallet?.id ?? null : null;
   // A push while a blurred sheet is still on screen can leave the reminder stuck faded on Android.
-  const isReminderBlocked =
-    currentModal !== ModalType.NONE ||
-    homeSheetOnScreen !== null ||
-    showBiometricNotice ||
-    biometricNoticeAnswer !== null;
+  const isReminderBlocked = !isIdle || showBiometricNotice || biometricNoticeAnswer !== null;
   const reminderWalletId = isReminderBlocked ? null : landedWalletId;
   const reminderWalletIdRef = useRef(reminderWalletId);
   reminderWalletIdRef.current = reminderWalletId;
@@ -257,33 +216,7 @@ export const HomeScreen: React.FC = () => {
     }
   }, [region, navigation]);
 
-  // Set retry params before SwapTab mounts.
-  const handleTrySwapAgain = useCallback(() => {
-    if (swapRetry) {
-      navigation.setParams({
-        swapDeliverAssetId: swapRetry.deliverAssetId,
-        swapReceiveAssetId: swapRetry.receiveAssetId,
-        swapAmount: swapRetry.amount,
-      });
-    }
-    setSelectedTab(HomeTab.SWAP);
-    setCurrentModal(ModalType.NONE);
-  }, [swapRetry, navigation, setCurrentModal]);
-
-  const handleContactSupport = useCallback(() => {
-    setCurrentModal(ModalType.NONE);
-    navigation.navigate(Routes.HELP_SUPPORT);
-  }, [setCurrentModal, navigation]);
-
-  const handleViewSwapReceipt = useCallback(() => {
-    if (!swapOrderId) {
-      return;
-    }
-    setCurrentModal(ModalType.NONE);
-    navigation.navigate(Routes.SWAP_ORDER_DETAIL, { orderId: swapOrderId });
-  }, [setCurrentModal, navigation, swapOrderId]);
-
-  useNavigationBarColor(theme.colors.surfaceBackground, theme.type === 'light' ? 'dark' : 'light');
+  useNavigationBarIconStyle(theme.type === 'light' ? 'dark' : 'light');
 
   const navItems: AquaNavBarItemConfig[] = [
     {
@@ -315,8 +248,10 @@ export const HomeScreen: React.FC = () => {
   const renderTabContent = () => {
     switch (selectedTab) {
       case HomeTab.WALLET:
+        if (headerHeight === 0) return null;
         return (
           <WalletTab
+            contentInsetTop={headerHeight}
             isBalanceVisible={isBalanceVisible}
             isAutoRefreshing={autoRefresh.isRefreshing}
           />
@@ -346,8 +281,11 @@ export const HomeScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.colors.surfaceBackground }]}>
       <StatusBar barStyle={theme.type === 'light' ? 'dark-content' : 'light-content'} />
       <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+        {renderTabContent()}
         {selectedTab === HomeTab.WALLET && (
           <AquaHeader
+            style={styles.header}
+            onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}
             isBalanceVisible={isBalanceVisible}
             onBalanceVisibilityChanged={handleBalanceVisibilityChanged}
             walletName={currentWallet?.name || ''}
@@ -359,109 +297,21 @@ export const HomeScreen: React.FC = () => {
             isBalanceLoading={fiatValuation?.total == null}
             onWalletPressed={handleWalletPressed}
             healthChecker={<AquaHealthChecker.short status={networkStatus} />}
+            logoAccessory={
+              (flags[FeatureFlagKeys.backupReminderCountdown] ?? false) && (
+                <BackupReminderCountdown
+                  isBackedUp={isBackedUp}
+                  hasReceivedFunds={hasReceivedFunds}
+                  snoozedUntil={backupReminderSnoozedUntil}
+                  firstSkipAt={backupReminderFirstSkipAt}
+                />
+              )
+            }
           />
         )}
-        {renderTabContent()}
       </SafeAreaView>
 
       <AquaNavBar items={navItems} />
-
-      <AquaModalSheet
-        {...homeSheet(ModalType.WALLET_RESTORED)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeWalletRestoredTitle')}
-        message={t('homeWalletRestoredMessage')}
-        primaryButtonText={t('gotIt')}
-        onPrimaryButtonPress={() => setCurrentModal(ModalType.NONE)}
-        icon={<AquaIcon.checkCircle color={theme.colors.textInverse} size={24} />}
-        iconVariant="info"
-      />
-
-      <AquaModalSheet
-        {...homeSheet(ModalType.WALLET_CREATED)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeWalletCreatedTitle')}
-        message={t('homeWalletCreatedMessage')}
-        primaryButtonText={t('gotIt')}
-        onPrimaryButtonPress={() => setCurrentModal(ModalType.NONE)}
-        secondaryButtonText={t('backupSeedPhrase')}
-        onSecondaryButtonPress={() => {
-          setCurrentModal(ModalType.NONE);
-          // Not via the reminder screen: leaving that one counts as a skip.
-          navigation.navigate(Routes.WALLET_PHRASE_WARNING, { isOnboarding: true });
-        }}
-        icon={<AquaIcon.checkCircle color={theme.colors.textInverse} size={24} />}
-        iconVariant="info"
-      />
-
-      <AquaModalSheet
-        {...homeSheet(ModalType.BACKUP_VERIFIED)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeBackupVerifiedTitle')}
-        message={t('homeBackupVerifiedMessage')}
-        primaryButtonText={t('gotIt')}
-        onPrimaryButtonPress={() => setCurrentModal(ModalType.NONE)}
-        icon={<AquaIcon.checkCircle color={theme.colors.textInverse} size={24} />}
-        iconVariant="info"
-      />
-
-      <AquaModalSheet
-        {...homeSheet(ModalType.SWAP_INITIATED)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeSwapInitiatedTitle')}
-        message={t('homeSwapInitiatedMessage')}
-        primaryButtonText={t('commonGotIt')}
-        onPrimaryButtonPress={() => setCurrentModal(ModalType.NONE)}
-        secondaryButtonText={swapOrderId ? t('commonSwapViewReceipt') : undefined}
-        onSecondaryButtonPress={swapOrderId ? handleViewSwapReceipt : undefined}
-        icon={<AquaIcon.pending color={theme.colors.textSecondary} size={24} />}
-        iconVariant="normal"
-      />
-
-      {/* Swap Complete Modal (atomic swaps) */}
-      <AquaModalSheet
-        {...homeSheet(ModalType.SWAP_COMPLETE)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeSwapCompleteTitle')}
-        message={t('homeSwapCompleteMessage')}
-        primaryButtonText={t('commonGotIt')}
-        onPrimaryButtonPress={() => setCurrentModal(ModalType.NONE)}
-        secondaryButtonText={swapOrderId ? t('commonSwapViewReceipt') : undefined}
-        onSecondaryButtonPress={swapOrderId ? handleViewSwapReceipt : undefined}
-        icon={<AquaIcon.checkCircle color={theme.colors.textInverse} size={24} />}
-        iconVariant="info"
-      />
-
-      <AquaModalSheet
-        {...homeSheet(ModalType.SWAP_FAILED)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeSwapFailedTitle')}
-        message={swapError ?? t('somethingWentWrongPeriod')}
-        expandableDetails={swapErrorDetail || undefined}
-        primaryButtonText={t('tryAgain')}
-        onPrimaryButtonPress={handleTrySwapAgain}
-        secondaryButtonText={t('commonContactSupport')}
-        onSecondaryButtonPress={handleContactSupport}
-        icon={<AquaIcon.warning color={theme.colors.textInverse} size={24} />}
-        iconVariant="warning"
-      />
-
-      {/* JAN3 Account Linked Modal — shown after successful login/OTP verification */}
-      <AquaModalSheet
-        {...homeSheet(ModalType.JAN3_ACCOUNT_LINKED)}
-        onClose={() => setCurrentModal(ModalType.NONE)}
-        title={t('homeJan3AccountTitle')}
-        message={t('homeJan3AccountMessage')}
-        primaryButtonText={t('commonGotIt')}
-        onPrimaryButtonPress={() => setCurrentModal(ModalType.NONE)}
-        illustration={
-          <AquaIcon.jan3Logo
-            size={88}
-            mainColor={theme.colors.textPrimary}
-            secondaryColor={theme.colors.textSecondary}
-          />
-        }
-      />
 
       <AquaModalSheet
         visible={showBiometricNotice}
@@ -486,5 +336,11 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
+  },
+  header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
   },
 });

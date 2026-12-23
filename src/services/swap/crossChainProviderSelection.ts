@@ -43,6 +43,13 @@ export function readProviderLimitRange({
   return { minAmount, maxAmount };
 }
 
+export function readProviderRate({ provider, rate }: { provider: string; rate: number }): number {
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error(`${provider} returned an unusable rate: ${rate}`);
+  }
+  return rate;
+}
+
 const PROVIDER_PREFERENCE: readonly ServiceType[] = [ServiceType.CHANGELLY, ServiceType.SIDESHIFT];
 
 const preferenceIndex = (serviceType: ServiceType): number => {

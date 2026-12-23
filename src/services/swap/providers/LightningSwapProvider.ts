@@ -27,6 +27,7 @@ import {
 import { SwapProviderError, SwapProviderErrorCode, classifyLightningSwapError } from '../errors';
 import { isLocalizableError } from '../../errors/LocalizableError';
 import { errorMessage } from '../../errors/errorMessage';
+import { EsploraBroadcastRejectedError, esploraErrorForLog } from '../../esplora/esploraErrors';
 import { HttpError } from '../../http/HttpClient';
 import { lwkService } from '../../lwk/LwkService';
 import { LwkNetworkType } from '../../lwk/LwkTypes';
@@ -82,7 +83,13 @@ import {
   type LnSettlementRetryOutcome,
 } from '../lightning';
 import { lnSwapNativeService } from '../lightning/LnSwapNativeService';
-import { findLnSwapLockupSpend, type LnSwapLockupSpend } from '../lightning/lnSwapLockupSpend';
+import {
+  broadcastLnSwapTx,
+  findLnSwapLockupSpend,
+  hasLnSwapLockupHistory,
+  isSubmarineLockupClaimed,
+  type LnSwapLockupSpend,
+} from '../lightning/lnSwapLockupSpend';
 import { invoiceAmountMsats } from '../../address/bolt11';
 import {
   lnSwapPollDelay,
@@ -979,14 +986,15 @@ export class LightningSwapProvider extends BaseSwapProvider {
       (existingOrder ? getLnSwapKind(existingOrder) : undefined);
 
     // The provider settles once it has the preimage, which the cooperative claim hands over
-    // before the claim is broadcast. Without a recorded claim the lockup may still be unclaimed.
-    const claimUnrecorded =
-      swapKind === LnSwapKind.REVERSE &&
-      boltzStatus === LnSwapStatus.INVOICE_SETTLED &&
-      !existingOrder?.claimTxHash;
-    const dbStatus = claimUnrecorded
-      ? SwapOrderStatus.EXCHANGING
-      : this.mapLnSwapStatus(boltzStatus);
+    // before the claim is broadcast, so its word never completes a reverse swap: only a
+    // confirmed claim on chain does.
+    const mappedStatus = this.mapLnSwapStatus(boltzStatus);
+    const providerSettled =
+      swapKind === LnSwapKind.REVERSE && mappedStatus === SwapOrderStatus.COMPLETED;
+    const dbStatus = providerSettled ? SwapOrderStatus.EXCHANGING : mappedStatus;
+    // From the broadcast on the chain decides the order's status, whatever the provider says.
+    const claimBroadcast =
+      swapKind === LnSwapKind.REVERSE && existingOrder?.status === SwapOrderStatus.CLAIMING;
 
     logger.log(LOG_TAG, `Status update for ${swapId}: ${boltzStatus} -> ${dbStatus}`);
 
@@ -1006,26 +1014,17 @@ export class LightningSwapProvider extends BaseSwapProvider {
     // before revealing the preimage; either way there is nothing to claim. A submarine one may
     // still need its refund, unless its saved secrets cannot sign one.
     const secretsMismatched = !!existingOrder && hasMismatchedSwapSecrets(existingOrder);
+    const settledStatuses =
+      swapKind === LnSwapKind.REVERSE
+        ? [SwapOrderStatus.COMPLETED, SwapOrderStatus.REFUNDED, SwapOrderStatus.FAILED]
+        : [SwapOrderStatus.COMPLETED, SwapOrderStatus.REFUNDED];
     if (
       existingOrder &&
-      (existingOrder.status === SwapOrderStatus.COMPLETED ||
-        existingOrder.status === SwapOrderStatus.REFUNDED ||
-        (existingOrder.status === SwapOrderStatus.FAILED && swapKind === LnSwapKind.REVERSE) ||
-        secretsMismatched)
+      (settledStatuses.includes(existingOrder.status as SwapOrderStatus) || secretsMismatched)
     ) {
-      const kind = getLnSwapKind(existingOrder);
-      this.stopPolling(swapId);
-      this.ws.unsubscribe(swapId);
       // The mismatch may lie in the stored script rather than the keys, so a manual recovery
       // still needs them.
-      if (!secretsMismatched) {
-        await lnSwapKeyStorage.deleteKeys(swapId, kind);
-      }
-      try {
-        await lnSwapNativeService.disposeSwap(swapId);
-      } catch {
-        // Already disposed or never loaded
-      }
+      await this.retireSettledSwap(swapId, secretsMismatched ? undefined : swapKind);
       return;
     }
 
@@ -1056,7 +1055,17 @@ export class LightningSwapProvider extends BaseSwapProvider {
       entry.lastStatus = boltzStatus;
     }
 
-    await swapOrderStorage.updateStatus(swapId, dbStatus, updates);
+    if (!claimBroadcast) {
+      // The socket and the poller run this concurrently: an older status read before the other
+      // run settled the order or broadcast its claim must not write over it.
+      const written = await swapOrderStorage.updateStatus(swapId, dbStatus, updates, {
+        unlessStatusIn: [...settledStatuses, SwapOrderStatus.ABANDONED, SwapOrderStatus.CLAIMING],
+      });
+      if (!written) {
+        logger.log(LOG_TAG, `Ignoring ${boltzStatus} for ${swapId}: already settled`);
+        return;
+      }
+    }
 
     // Run claim/refund/coop-close BEFORE the isFinal check so that
     // actions are attempted even when the status is terminal (e.g. a
@@ -1069,9 +1078,10 @@ export class LightningSwapProvider extends BaseSwapProvider {
     // relying on thrown exceptions.
     let actionNeeded = false;
 
-    // Reverse swaps: we claim the L-BTC once the provider has locked it up.
+    // Reverse swaps: we claim the L-BTC once the provider has locked it up, and keep checking
+    // a broadcast claim until it confirms.
     if (
-      (LnSwapStatusHelper.needsClaim(boltzStatus) || claimUnrecorded) &&
+      (LnSwapStatusHelper.needsClaim(boltzStatus) || providerSettled || claimBroadcast) &&
       swapKind === LnSwapKind.REVERSE
     ) {
       actionNeeded = true;
@@ -1093,6 +1103,11 @@ export class LightningSwapProvider extends BaseSwapProvider {
     // the call site, not inside attemptRefund, because the non-cooperative
     // retry re-enters it.
     if (LnSwapStatusHelper.needsRefund(boltzStatus) && swapKind === LnSwapKind.SUBMARINE) {
+      // invoice.failedToPay and transaction.lockupFailed come only after the provider saw a
+      // lockup, so only an expiry can mean nothing was sent.
+      if (boltzStatus === LnSwapStatus.SWAP_EXPIRED && (await this.abandonIfNeverFunded(swapId))) {
+        return;
+      }
       actionNeeded = true;
       await this.runOnce(this.refundInFlight, swapId, () => this.attemptRefund(swapId));
     }
@@ -1116,18 +1131,22 @@ export class LightningSwapProvider extends BaseSwapProvider {
     // Stop polling and clean up only when the status is truly final AND
     // any required action succeeded (or no action was needed).
     if (LnSwapStatusHelper.isFinal(boltzStatus) && actionSucceeded) {
-      this.stopPolling(swapId);
-      this.ws.unsubscribe(swapId);
+      await this.retireSettledSwap(swapId, swapKind);
+    }
+  }
 
-      if (swapKind !== undefined) {
-        await lnSwapKeyStorage.deleteKeys(swapId, swapKind);
-
-        try {
-          await lnSwapNativeService.disposeSwap(swapId);
-        } catch {
-          // Swap may already be disposed or never loaded
-        }
-      }
+  /** Stops watching a settled swap; `keysKind` also deletes its keys. */
+  private async retireSettledSwap(swapId: string, keysKind: LnSwapKind | undefined): Promise<void> {
+    this.stopPolling(swapId);
+    this.ws.unsubscribe(swapId);
+    if (keysKind !== undefined) {
+      await lnSwapKeyStorage.deleteKeys(swapId, keysKind);
+    }
+    try {
+      await lnSwapNativeService.disposeSwap(swapId);
+    } catch (error) {
+      // The order is settled either way; a failed dispose only leaves the swap in native memory.
+      logger.warn(LOG_TAG, `Could not dispose swap ${swapId}:`, error);
     }
   }
 
@@ -1270,12 +1289,14 @@ export class LightningSwapProvider extends BaseSwapProvider {
    * Uses native boltz-rust UniFFI module for MuSig2 cooperative claim.
    * If cooperative claim fails, falls back to non-cooperative (script path).
    *
-   * NOTE: Native module is REQUIRED. JS implementation has been removed.
+   * The order is COMPLETED only once the chain shows the lockup spent by a confirmed claim.
+   * Until then every pass comes back here: an unconfirmed claim is left alone, and one the
+   * chain no longer shows is sent again.
    */
-  private async attemptClaim(swapId: string, tryCooperative: boolean = true): Promise<void> {
+  private async attemptClaim(swapId: string, tryCooperative: boolean = true): Promise<boolean> {
     if (!this._liquidNetwork) {
       logger.error(LOG_TAG, 'Cannot claim - Liquid network not initialized');
-      return;
+      return false;
     }
 
     try {
@@ -1284,61 +1305,65 @@ export class LightningSwapProvider extends BaseSwapProvider {
       const order = await swapOrderStorage.getOrder(swapId);
       if (!order) {
         logger.error(LOG_TAG, `Order ${swapId} not found in database`);
-        return;
+        return false;
       }
 
       if (order.status === SwapOrderStatus.COMPLETED) {
-        return;
+        return true;
       }
 
       if (tryCooperative && (await this.recordSpentLockup(swapId, order))) {
-        return;
+        return true;
       }
 
       // Ensure swap is in native memory (restore if needed)
       await this.ensureSwapInNative(swapId);
 
-      await this.claimWithNative(swapId, order, tryCooperative);
+      return await this.claimWithNative(swapId, order, tryCooperative);
     } catch (error) {
       if (error instanceof LnSwapLockupNotFoundError) {
         logger.warn(LOG_TAG, `No lockup on chain yet for ${swapId}, waiting for the next status`);
-        return;
+        return false;
       }
 
       logger.error(LOG_TAG, `Claim failed for ${swapId}:`, errorMessage(error));
 
       if (error instanceof LnSwapSecretsMismatchError) {
         await this.failWithMismatchedSecrets(swapId);
-        return;
+        return false;
       }
 
       if (error instanceof LnSwapLockupRejectedError) {
         await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.FAILED, {
           errorMessage: errorMessage(error),
         });
-        return;
+        return false;
       }
 
       // A claim that may already have been broadcast must not be re-signed: the
       // cooperative and non-cooperative claims spend the same output.
       if (error instanceof LnSwapBroadcastError) {
-        logger.warn(LOG_TAG, `Claim broadcast outcome unknown for ${swapId}, not retrying`);
-        return;
+        logger.warn(
+          LOG_TAG,
+          `Claim broadcast outcome unknown for ${swapId}; the same transaction will be re-sent`,
+        );
+        return false;
       }
 
       // Retry non-cooperatively only when the cooperative attempt provably
       // produced no transaction.
       if (tryCooperative && error instanceof LnSwapSignError) {
         logger.log(LOG_TAG, `Retrying ${swapId} with non-cooperative claim`);
-        await this.attemptClaim(swapId, false);
+        return await this.attemptClaim(swapId, false);
       }
+      return false;
     }
   }
 
   /**
-   * Records a reverse lockup that is already spent, so no claim is signed against it: a claim
-   * from a run that died before saving it, or the provider's refund after the timeout. Returns
-   * whether the order was settled. A chain that cannot be read leaves the claim to decide.
+   * Records a reverse lockup that is already spent, so no claim is signed or sent against it: our
+   * own claim, confirmed or still in the mempool, or the provider's refund after the timeout.
+   * Returns whether the lockup is spent. A chain that cannot be read leaves the claim to decide.
    */
   private async recordSpentLockup(swapId: string, order: DbSwapOrder): Promise<boolean> {
     const script = order.boltzSwapScript ? JSON.parse(order.boltzSwapScript) : {};
@@ -1355,22 +1380,28 @@ export class LightningSwapProvider extends BaseSwapProvider {
         this.getChainConfig().network,
       );
     } catch (error) {
-      logger.warn(LOG_TAG, `Could not read the lockup of ${swapId}:`, errorMessage(error));
+      logger.warn(LOG_TAG, `Could not read the lockup of ${swapId}:`, esploraErrorForLog(error));
       return false;
     }
 
     switch (spend.kind) {
       case 'unspent':
         return false;
-      case 'claimed':
-        logger.log(LOG_TAG, `Lockup of ${swapId} already claimed in ${spend.txid}`);
-        await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.COMPLETED, {
-          claimTxHash: spend.txid,
-        });
+      case 'claimed': {
+        // A mempool spend can still be dropped, so only a confirmed one ends the swap.
+        const status = spend.confirmed ? SwapOrderStatus.COMPLETED : SwapOrderStatus.CLAIMING;
+        if (order.status !== status || order.claimTxHash !== spend.txid) {
+          logger.log(LOG_TAG, `Lockup of ${swapId} claimed in ${spend.txid} (${status})`);
+          await swapOrderStorage.updateStatus(swapId, status, { claimTxHash: spend.txid });
+        }
         return true;
+      }
       case 'refunded':
         logger.warn(LOG_TAG, `Lockup of ${swapId} refunded to the provider in ${spend.txid}`);
-        await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.EXPIRED);
+        // The provider's own report of this refund may never be stored, so the txid is kept here.
+        await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.EXPIRED, {
+          refundTxHash: spend.txid,
+        });
         return true;
     }
   }
@@ -1416,7 +1447,7 @@ export class LightningSwapProvider extends BaseSwapProvider {
     swapId: string,
     order: DbSwapOrder,
     tryCooperative: boolean,
-  ): Promise<void> {
+  ): Promise<boolean> {
     logger.log(LOG_TAG, `Native claim for ${swapId} (cooperative: ${tryCooperative})`);
 
     const settleAddress = await this.payoutAddress(order, 'settleAddress');
@@ -1425,43 +1456,110 @@ export class LightningSwapProvider extends BaseSwapProvider {
       ? LN_SWAP_FEE_CONSTANTS.LIQUID_CLAIM_MINER_FEE_SATS
       : LN_SWAP_FEE_CONSTANTS.LIQUID_CLAIM_MINER_FEE_SATS_NON_COOP;
 
-    // Native module handles MuSig2 internally
-    const signedTx = await lnSwapNativeService.claimReverseSwap(
-      swapId,
-      settleAddress,
-      minerFeeSats,
-      tryCooperative,
-    );
-
-    // Broadcast the signed transaction via Boltz API
-    const txid = await lnSwapNativeService.broadcastViaBoltz(swapId, signedTx);
+    // A claim was already handed over and the chain does not show it: the outcome was never
+    // learned, or the transaction dropped from the mempool. Re-send those exact bytes: same
+    // txid, so the network either accepts it or says it already knows it.
+    let txid: string | undefined;
+    if (order.claimTxHex) {
+      logger.log(LOG_TAG, `Re-broadcasting the claim already signed for ${swapId}`);
+      txid = await this.resendClaim(swapId, order.claimTxHex);
+      if (!txid) return false;
+    } else {
+      // Native module handles MuSig2 internally
+      const signedTx = await lnSwapNativeService.claimReverseSwap(
+        swapId,
+        settleAddress,
+        minerFeeSats,
+        tryCooperative,
+      );
+      await swapOrderStorage.markClaimBroadcastAttempt(swapId, signedTx);
+      txid = await lnSwapNativeService.broadcastViaBoltz(swapId, signedTx);
+    }
     logger.log(LOG_TAG, `Claim transaction broadcast: ${txid}`);
 
-    // Update order status — key cleanup and disposal are handled by
-    // handleStatusUpdate's terminal guard or isFinal branch (single owner).
-    await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.COMPLETED, {
+    // Not COMPLETED: the provider accepting the transaction does not put it in a block.
+    await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.CLAIMING, {
       claimTxHash: txid,
     });
+    return true;
   }
 
   /**
-   * Attempt to refund L-BTC for a failed submarine swap
-   *
-   * This is called when:
-   * - Invoice failed to pay
-   * - Invoice expired
-   * - Swap expired
-   * - Lockup failed
-   *
-   * Uses native boltz-rust UniFFI module for MuSig2 cooperative refund.
-   * If cooperative fails, checks the HTLC timelock against the current Liquid block
-   * height before attempting non-cooperative (script path) refund. If the timelock
-   * hasn't expired, returns early and lets the next due poll retry.
-   *
-   * NOTE: Native module is REQUIRED. JS implementation has been removed.
+   * Sends a stored claim again, through the provider and through the public explorers: a
+   * provider that accepts a transaction and then fails to relay it cannot strand the claim.
+   * Returns the txid, or undefined when no claim is on its way: the node refused these bytes
+   * for good and they were dropped so the next pass signs a new claim, or the node already has
+   * a spend of the lockup and the next chain check records it.
    */
+  private async resendClaim(swapId: string, signedTx: string): Promise<string | undefined> {
+    const [viaProvider, viaExplorer] = await Promise.allSettled([
+      lnSwapNativeService.broadcastViaBoltz(swapId, signedTx),
+      broadcastLnSwapTx(signedTx, this.getChainConfig().network),
+    ]);
+
+    // The node's own answer outranks the provider's, whose acceptance is what failed before.
+    const refusal =
+      viaExplorer.status === 'rejected' &&
+      viaExplorer.reason instanceof EsploraBroadcastRejectedError
+        ? viaExplorer.reason
+        : undefined;
+    if (refusal) {
+      const lockupTaken =
+        refusal.isAlreadyInChain || refusal.isAlreadySpent || refusal.isAlreadyInMempool;
+      logger.warn(
+        LOG_TAG,
+        `Node refused the stored claim of ${swapId} (code ${refusal.code ?? 'unknown'})` +
+          (lockupTaken
+            ? '; a claim or refund already spends the lockup'
+            : '; a new claim will be signed'),
+      );
+      if (!lockupTaken) await swapOrderStorage.discardClaimBroadcast(swapId);
+      return undefined;
+    }
+
+    if (viaExplorer.status === 'fulfilled') return viaExplorer.value;
+    logger.warn(
+      LOG_TAG,
+      `Explorers unavailable for ${swapId}:`,
+      esploraErrorForLog(viaExplorer.reason),
+    );
+    if (viaProvider.status === 'fulfilled') return viaProvider.value;
+    throw viaProvider.reason;
+  }
+
+  /**
+   * The lockup txid is written only after the broadcast returns, so its absence alone does not
+   * prove nothing was sent; the explorer has to show the address empty.
+   */
+  private async abandonIfNeverFunded(swapId: string): Promise<boolean> {
+    const order = await swapOrderStorage.getOrder(swapId);
+    if (!order || order.onchainTxHash || order.refundTxHash) return false;
+    if (!order.depositAddress) return false;
+
+    try {
+      if (await hasLnSwapLockupHistory(order.depositAddress, this.getChainConfig().network)) {
+        return false;
+      }
+    } catch (error) {
+      logger.warn(LOG_TAG, `Could not check the lockup of ${swapId}:`, esploraErrorForLog(error));
+      return false;
+    }
+
+    logger.warn(
+      LOG_TAG,
+      `Swap ${swapId} ended with nothing sent to its lockup address; closing it`,
+    );
+    await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.ABANDONED);
+    this.stopTracking([swapId]);
+    return true;
+  }
+
   /** Runs `fn` unless the same settlement is already running for `id`. */
-  private async runOnce(inFlight: Set<string>, id: string, fn: () => Promise<void>): Promise<void> {
+  private async runOnce(
+    inFlight: Set<string>,
+    id: string,
+    fn: () => Promise<unknown>,
+  ): Promise<void> {
     if (inFlight.has(id)) return;
     inFlight.add(id);
     try {
@@ -1490,6 +1588,20 @@ export class LightningSwapProvider extends BaseSwapProvider {
     return !!order.htlcLocktime && height > 0 && height >= order.htlcLocktime;
   }
 
+  /**
+   * Attempt to refund L-BTC for a failed submarine swap
+   *
+   * This is called when:
+   * - Invoice failed to pay
+   * - Invoice expired
+   * - Swap expired
+   * - Lockup failed
+   *
+   * Uses native boltz-rust UniFFI module for MuSig2 cooperative refund.
+   * If cooperative fails, checks the HTLC timelock against the current Liquid block
+   * height before attempting non-cooperative (script path) refund. If the timelock
+   * hasn't expired, returns early and lets the next due poll retry.
+   */
   private async attemptRefund(swapId: string, tryCooperative: boolean = true): Promise<void> {
     if (!this._liquidNetwork) {
       logger.error(LOG_TAG, 'Cannot refund - Liquid network not initialized');
@@ -1846,8 +1958,12 @@ export class LightningSwapProvider extends BaseSwapProvider {
       return 'failed';
     }
 
+    // A claiming order already carries a txid, so the txid alone cannot tell what this retry did.
+    let claimOnItsWay = false;
     if (kind === LnSwapKind.REVERSE) {
-      await this.runOnce(this.claimInFlight, orderId, () => this.attemptClaim(orderId));
+      await this.runOnce(this.claimInFlight, orderId, async () => {
+        claimOnItsWay = await this.attemptClaim(orderId);
+      });
     } else {
       await this.runOnce(this.refundInFlight, orderId, () => this.attemptRefund(orderId));
     }
@@ -1857,7 +1973,17 @@ export class LightningSwapProvider extends BaseSwapProvider {
     this.startStatusPolling(orderId, kind, order.createdAt, order.lnApiUrl);
 
     const after = await swapOrderStorage.getOrder(orderId);
-    if (after?.claimTxHash || after?.refundTxHash) return 'settled';
+    // A reverse order's refund pays the provider, so it is the user's loss, not a settlement.
+    if (kind === LnSwapKind.REVERSE && after?.refundTxHash) return 'failed';
+    if (kind === LnSwapKind.REVERSE) {
+      const claimed =
+        claimOnItsWay ||
+        after?.status === SwapOrderStatus.COMPLETED ||
+        (!!after?.claimTxHash && after.claimTxHash !== order.claimTxHash);
+      if (claimed) return 'settled';
+    } else if (after?.claimTxHash || after?.refundTxHash) {
+      return 'settled';
+    }
     if (kind === LnSwapKind.REVERSE && after?.status === SwapOrderStatus.FAILED) return 'failed';
     // A reverse order that expires during the retry lost its lockup to the provider's refund.
     const lockupRefunded =
@@ -1918,7 +2044,23 @@ export class LightningSwapProvider extends BaseSwapProvider {
         this.unknownSwapWarned.add(swapId);
         logger.warn(LOG_TAG, `Swap ${swapId} unknown to the provider while funds are at stake`);
       }
+      if (await this.isForgottenSendPaid(order)) {
+        logger.log(LOG_TAG, `Lockup of ${swapId} was claimed with the preimage; completing it`);
+        await swapOrderStorage.updateStatus(swapId, SwapOrderStatus.COMPLETED);
+        await this.retireSettledSwap(swapId, LnSwapKind.SUBMARINE);
+        return;
+      }
       await this.refundIfTimelockPassed(order);
+      // The chain decides a receive past WAITING, with or without the provider. Not only a
+      // CLAIMING one: a claim the node refused puts the order back to EXCHANGING.
+      if (getLnSwapKind(order) === LnSwapKind.REVERSE) {
+        await this.runOnce(this.claimInFlight, swapId, () => this.attemptClaim(swapId));
+        // No provider status will ever retire this swap, so a confirmed claim does it here.
+        const after = await swapOrderStorage.getByOrderId(swapId);
+        if (after?.status === SwapOrderStatus.COMPLETED) {
+          await this.retireSettledSwap(swapId, LnSwapKind.REVERSE);
+        }
+      }
       return;
     }
 
@@ -1929,6 +2071,26 @@ export class LightningSwapProvider extends BaseSwapProvider {
     await lnSwapKeyStorage.deleteKeys(swapId, getLnSwapKind(order));
     this.stopPolling(swapId);
     this.ws.unsubscribe(swapId);
+  }
+
+  private async isForgottenSendPaid(order: DbSwapOrder): Promise<boolean> {
+    if (getLnSwapKind(order) !== LnSwapKind.SUBMARINE) return false;
+    try {
+      const { hashlock } = JSON.parse(order.boltzSwapScript ?? '{}');
+      if (!hashlock || !order.depositAddress) return false;
+      return await isSubmarineLockupClaimed(
+        order.depositAddress,
+        hashlock,
+        this.getChainConfig().network,
+      );
+    } catch (error) {
+      logger.warn(
+        LOG_TAG,
+        `Could not read the lockup of ${order.orderId}:`,
+        esploraErrorForLog(error),
+      );
+      return false;
+    }
   }
 
   /**
@@ -1982,6 +2144,12 @@ export class LightningSwapProvider extends BaseSwapProvider {
     } catch (error) {
       logger.error(LOG_TAG, 'Error resuming polling:', error);
     }
+  }
+
+  /** Whether a manual claim or refund of this order can be signed on this device. */
+  async canSignSettlement(orderId: string): Promise<boolean> {
+    const order = await swapOrderStorage.getOrder(orderId);
+    return !!order && (await this.holdsSecrets(order));
   }
 
   /**

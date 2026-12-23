@@ -7,7 +7,7 @@ export type { UseAppResult } from './useApp';
 // I18N
 // Components keep importing hooks from '../../services'; the i18n instance lives in src/i18n.
 export { useTranslation } from 'react-i18next';
-export { default as i18n, t, applyLanguage, isRTLLanguageCode } from '../i18n';
+export { default as i18n, t, applyLanguage, isRTLLanguageCode, deviceCountry } from '../i18n';
 export { useIsRTL } from '../i18n/useIsRTL';
 
 // SERVICES
@@ -21,7 +21,7 @@ export * from './connectivity';
 export * from './errors';
 export { connectivityService } from './connectivity/ConnectivityService';
 export { deepLinkService } from './deepLink';
-export { backupReminderService, useBackupReminder } from './backup';
+export { backupReminderService, useBackupReminder, getBackupReminderCountdown } from './backup';
 
 export * from './wallet/types';
 export * from './wallet/assetUtils';

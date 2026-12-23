@@ -6,6 +6,7 @@ import { useWalletSettings } from '../../settings/hooks/useWalletSettings';
 import { useUtils } from '../../utils/useUtils';
 import { useExchangeRate } from '../../price/hooks/useExchangeRate';
 import { useCountdown } from '../../../hooks/useCountdown';
+import { useDebouncedTimer } from '../../../hooks/useDebouncedTimer';
 import { getCurrencyForRegion } from '../../utils/helpers';
 import { DisplayUnit } from '../../utils';
 import { Asset, AssetId } from '../../wallet/types';
@@ -87,7 +88,7 @@ export function useNativeBuys(fiatAmount: number = 0): UseNativeBuysResult {
     Record<string, boolean>
   >({});
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quoteTimer = useDebouncedTimer();
   // Monotonic id so overlapping fetches never apply stale amount/currency results,
   // and newer requests are never dropped while one is already in flight.
   const fetchRequestIdRef = useRef(0);
@@ -172,7 +173,6 @@ export function useNativeBuys(fiatAmount: number = 0): UseNativeBuysResult {
   }, [activeQuote, countdownStart, countdownStop]);
 
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
     setRawQuotes([]);
     setQuoteError(false);
     setIsLoadingQuote(false);
@@ -180,16 +180,16 @@ export function useNativeBuys(fiatAmount: number = 0): UseNativeBuysResult {
     if (!fiatCurrency || amount <= 0) return;
 
     setIsLoadingQuote(true);
-    debounceRef.current = setTimeout(() => {
+    quoteTimer.schedule(() => {
       void fetchQuote();
     }, QUOTE_DEBOUNCE_MS);
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      quoteTimer.cancel();
       // Invalidate in-flight results for the previous amount/currency (or on unmount).
       fetchRequestIdRef.current += 1;
     };
-  }, [amount, fiatCurrency, fetchQuote]);
+  }, [amount, fiatCurrency, fetchQuote, quoteTimer]);
 
   // Keyed on the currency only: no check varies with the amount, so a per-keystroke rerun
   // would only spend network calls.

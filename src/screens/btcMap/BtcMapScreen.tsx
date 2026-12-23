@@ -1,15 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
-  Linking,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
   useWindowDimensions,
-  I18nManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -18,7 +15,6 @@ import {
   Images,
   Layer,
   Map,
-  UserLocation,
   type CameraRef,
   type GeoJSONSourceRef,
   type MapRef,
@@ -46,10 +42,9 @@ import { BtcMapPlaceSheet } from './BtcMapPlaceSheet';
 import { BTC_MAP_ICONS } from './btcMapIcons';
 import { clusterBounds } from './clusterBounds';
 import { COUNTRY_BOUNDS } from './countryBounds';
-import { fetchCurrentPosition, requestLocationPermission } from './currentPosition';
 import { loadPlaceNames, searchPlaceNames, type NamedPlace } from './placeSearch';
 import { openUrl, safeUrl } from './openUrl';
-import { useApp, useTranslation, useWalletSettings } from '../../services';
+import { deviceCountry, useApp, useTranslation, useWalletSettings } from '../../services';
 import { formatLocalized } from '../../services/utils/date';
 import { useAquaTheme } from '../../theme/theme';
 import { errorForLog, logger } from '../../utils/logger';
@@ -67,7 +62,7 @@ const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const MIN_QUERY_LENGTH = 2;
 const GEONAMES_CREDIT = '© GeoNames · CC BY 4.0';
 // AQUA's joke regions: Antarctica, Luna, Mars
-const NOT_A_COUNTRY = ['AQ', 'LN', 'XM'];
+const NOT_A_COUNTRY = ['AQ', 'XL', 'XM'];
 // Large countries get the merchants nearest their centre first; the full list fills in the rest
 const MAX_REGION_RADIUS_KM = 800;
 const PLACE_ZOOM = 17;
@@ -81,14 +76,6 @@ function distanceKm([lon1, lat1]: [number, number], [lon2, lat2]: [number, numbe
     Math.sin(((lat2 - lat1) * toRad) / 2) ** 2 +
     Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(((lon2 - lon1) * toRad) / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-// Distances follow the app language's digits and separators, like its dates.
-/** The country from the phone's language and region setting, e.g. "TH" for English (Thailand). */
-function phoneCountry(): string | undefined {
-  const locale =
-    I18nManager.getConstants().localeIdentifier ?? Intl.DateTimeFormat().resolvedOptions().locale;
-  return locale?.match(/[-_]([A-Z]{2})(?:[-_@]|$)/)?.[1];
 }
 
 const mercatorY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
@@ -114,6 +101,7 @@ function regionArea(iso: string | undefined, width: number, height: number) {
   return { center, zoom, radiusKm };
 }
 
+// Distances follow the app language's digits and separators, like its dates.
 function formatDistanceNumber(value: number, fractionDigits: number, language: string): string {
   try {
     return value.toLocaleString(language, { maximumFractionDigits: fractionDigits });
@@ -164,13 +152,14 @@ export const BtcMapScreen: React.FC = () => {
   const navigation = useAppNavigation();
   const mapRef = useRef<MapRef>(null);
   const cameraRef = useRef<CameraRef>(null);
-  // Read once: the wallet's region, or the phone's country when that isn't a real place
+  // Read once: the phone's region setting, or the wallet's region when the phone has none
   const { width, height } = useWindowDimensions();
   const { currentWallet } = useApp();
   const { region: walletRegion } = useWalletSettings(currentWallet?.id ?? '');
   const [region] = useState(() =>
     regionArea(
-      walletRegion && !NOT_A_COUNTRY.includes(walletRegion) ? walletRegion : phoneCountry(),
+      deviceCountry() ??
+        (walletRegion && !NOT_A_COUNTRY.includes(walletRegion) ? walletRegion : undefined),
       width,
       height,
     ),
@@ -178,8 +167,6 @@ export const BtcMapScreen: React.FC = () => {
   const sourceRef = useRef<GeoJSONSourceRef>(null);
   const viewportRef = useRef<Viewport | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  const [userPosition, setUserPosition] = useState<[number, number] | null>(null);
-  const [hasLocation, setHasLocation] = useState(false);
   const [places, setPlaces] = useState<BtcMapPlace[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<BtcMapPlace | null>(null);
   const [events, setEvents] = useState<BtcMapEvent[]>([]);
@@ -188,7 +175,6 @@ export const BtcMapScreen: React.FC = () => {
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const searchRequestRef = useRef<AbortController | null>(null);
-  const locationRequestRef = useRef<AbortController | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFieldKey, setSearchFieldKey] = useState(0);
   const [searchResults, setSearchResults] = useState<BtcMapSearchResults | null>(null);
@@ -221,15 +207,8 @@ export const BtcMapScreen: React.FC = () => {
     return () => {
       eventsRequest.abort();
       searchRequestRef.current?.abort();
-      locationRequestRef.current?.abort();
     };
   }, []);
-
-  useEffect(() => {
-    if (mapReady && userPosition) {
-      cameraRef.current?.easeTo({ center: userPosition, zoom: 12, duration: 500 });
-    }
-  }, [mapReady, userPosition]);
 
   // Parse the bundled place names once the map has drawn, so the first search is instant
   useEffect(() => {
@@ -386,8 +365,8 @@ export const BtcMapScreen: React.FC = () => {
     });
   };
 
-  // Sort merchants by distance from where the user is looking, falling back to their location
-  const searchOrigin = viewportRef.current?.center ?? userPosition;
+  // Sort merchants by distance from where the user is looking
+  const searchOrigin = viewportRef.current?.center;
   const sortedSearchPlaces = (searchResults?.places ?? [])
     .map(place => ({
       place,
@@ -485,36 +464,6 @@ export const BtcMapScreen: React.FC = () => {
     setLoadAttempt(attempt => attempt + 1);
   };
 
-  const centerOnUser = async () => {
-    if (userPosition) {
-      cameraRef.current?.easeTo({ center: userPosition, zoom: 12, duration: 500 });
-      return;
-    }
-    try {
-      if (!(await requestLocationPermission())) {
-        Alert.alert(t('btcMapLocationPermissionTitle'), t('btcMapLocationPermissionMessage'), [
-          { text: t('cancel') },
-          { text: t('openSettings'), onPress: () => Linking.openSettings() },
-        ]);
-        return;
-      }
-      locationRequestRef.current?.abort();
-      const request = new AbortController();
-      locationRequestRef.current = request;
-      const position = await fetchCurrentPosition(request.signal);
-      if (request.signal.aborted) return;
-      if (!position) {
-        logger.warn(LOG_TAG, 'No location fix');
-        return;
-      }
-      setHasLocation(true);
-      setUserPosition([position.coords.longitude, position.coords.latitude]);
-    } catch (error) {
-      // The user can still explore the map manually.
-      logger.warn(LOG_TAG, 'Could not center on the location', errorForLog(error));
-    }
-  };
-
   const features = useMemo(() => placeFeatures(places), [places]);
   const eventCollection = useMemo(() => eventFeatures(events), [events]);
 
@@ -535,8 +484,7 @@ export const BtcMapScreen: React.FC = () => {
           style={styles.map}
           attribution
           attributionPosition={{ top: 80, left: 16 }}
-          // Below the My location button
-          compassPosition={{ top: 126, right: 16 }}
+          compassPosition={{ top: 80, right: 16 }}
           onDidFinishLoadingMap={() => setMapReady(true)}
           onRegionDidChange={onRegionDidChange}
           onPress={() => {
@@ -682,38 +630,7 @@ export const BtcMapScreen: React.FC = () => {
               }}
             />
           </GeoJSONSource>
-          {hasLocation && (
-            // Neutral, not MapLibre's default blue, so it can't be mistaken for a merchant pin.
-            // Rendered last so it sits above the pins.
-            <UserLocation>
-              <Layer
-                id="btc-map-user-halo"
-                source="mlrn-user-location"
-                type="circle"
-                paint={{
-                  'circle-color': theme.colors.textPrimary,
-                  'circle-opacity': 0.15,
-                  'circle-radius': 20,
-                }}
-              />
-              <Layer
-                id="btc-map-user-dot"
-                source="mlrn-user-location"
-                type="circle"
-                paint={{
-                  'circle-color': theme.colors.textPrimary,
-                  'circle-radius': 7,
-                  'circle-stroke-color': theme.colors.surfacePrimary,
-                  'circle-stroke-width': 3,
-                }}
-              />
-            </UserLocation>
-          )}
         </Map>
-
-        <View style={styles.locationButton}>
-          <AquaButton.utility text={t('btcMapMyLocation')} onPress={centerOnUser} />
-        </View>
 
         <View style={styles.search} pointerEvents="box-none">
           <View style={styles.searchRow} pointerEvents="box-none">
@@ -790,7 +707,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   mapContainer: { flex: 1 },
   map: { flex: 1 },
-  locationButton: { position: 'absolute', top: 80, right: 16 },
   search: { position: 'absolute', top: 16, left: 16, right: 16, bottom: 20 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchField: { flex: 1, width: undefined },

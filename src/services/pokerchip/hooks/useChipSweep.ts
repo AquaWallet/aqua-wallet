@@ -8,11 +8,8 @@ import type { ChipBalance } from '../ChipService';
 import type { ChipKey } from '../chipKey';
 import { buildChipSweep } from '../chipSweepBuild';
 import type { ChipSweepBuild } from '../chipSweepBuild';
-import {
-  ChipBroadcastRejectedError,
-  ChipSweepFeeRaisedError,
-  ChipSweepInsufficientFeeError,
-} from '../chipErrors';
+import { EsploraBroadcastRejectedError } from '../../esplora/esploraErrors';
+import { ChipSweepFeeRaisedError, ChipSweepInsufficientFeeError } from '../chipErrors';
 
 const LOG_TAG = 'useChipSweep';
 
@@ -149,7 +146,7 @@ export function useChipSweep({
           logger.info(LOG_TAG, `Chip sweep broadcast: ${built.txid}`);
           succeed(built.txid);
         } catch (err) {
-          const refusal = err instanceof ChipBroadcastRejectedError ? err : undefined;
+          const refusal = err instanceof EsploraBroadcastRejectedError ? err : undefined;
           if (refusal?.isAlreadyInChain) {
             succeed(built.txid);
             return;

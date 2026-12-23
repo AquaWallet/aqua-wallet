@@ -21,9 +21,8 @@ import {
   Asset,
   AssetId,
   useUtils,
-  useAppSettings,
   useTranslation,
-  isAssetEnabled,
+  useAssetVisibility,
   sortByWalletOrder,
 } from '../../services';
 import { logger } from '../../utils/logger';
@@ -63,11 +62,13 @@ const AccountItemSkeletonRow: React.FC = () => (
 );
 
 export interface WalletTabProps {
+  contentInsetTop: number;
   isBalanceVisible?: boolean;
   isAutoRefreshing?: boolean;
 }
 
 export const WalletTab: React.FC<WalletTabProps> = ({
+  contentInsetTop,
   isBalanceVisible = true,
   isAutoRefreshing = false,
 }) => {
@@ -80,7 +81,7 @@ export const WalletTab: React.FC<WalletTabProps> = ({
   // Rect the modal morphs out of; null = plain fade.
   const [chartOriginRect, setChartOriginRect] = useState<ChartOriginRect | null>(null);
   const { format, units } = useUtils();
-  const { assetPreferences } = useAppSettings();
+  const { isVisible, compareOrder } = useAssetVisibility();
   const { t } = useTranslation();
 
   // Inline chart is always 24h; `selectedTimeframe` only seeds the modal's pill.
@@ -109,11 +110,9 @@ export const WalletTab: React.FC<WalletTabProps> = ({
   );
 
   const accountsData = useMemo(() => {
-    const visibleAssets = assets.filter(
-      asset => asset.isBTC() || isAssetEnabled(asset, assetPreferences),
-    );
+    const visibleAssets = assets.filter(asset => asset.isBTC() || isVisible(asset));
 
-    return sortByWalletOrder(visibleAssets, assetPreferences).map(asset => {
+    return sortByWalletOrder(visibleAssets, compareOrder).map(asset => {
       const balance = getBalance(asset)?.displayBalance ?? 0;
       const formattedBalance = format.crypto(balance, asset, undefined, {
         compactStablecoin: true,
@@ -125,7 +124,7 @@ export const WalletTab: React.FC<WalletTabProps> = ({
         formattedFiatBalance: resolveFiatBalance(asset),
       };
     });
-  }, [assets, getBalance, format, resolveFiatBalance, assetPreferences]);
+  }, [assets, getBalance, format, resolveFiatBalance, isVisible, compareOrder]);
 
   const handleSend = () => {
     navigation.navigate(Routes.SEND_MENU);
@@ -164,12 +163,15 @@ export const WalletTab: React.FC<WalletTabProps> = ({
     <View style={styles.container}>
       <AquaRefreshScrollView
         style={styles.container}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingTop: contentInsetTop + CONTENT_PADDING_TOP },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshing={refreshing}
         onRefresh={handleRefresh}
+        indicatorTop={contentInsetTop}
         indicatorOffset={INDICATOR_OFFSET}
-        topStripHeight={spacing.m1}
       >
         <AquaWalletHeader
           currencySymbol={currentPrice?.symbol}
@@ -246,7 +248,7 @@ export const WalletTab: React.FC<WalletTabProps> = ({
       <HomeRefreshBar
         active={isAutoRefreshing && !refreshing && !isLoading}
         interrupted={refreshing}
-        style={styles.refreshBar}
+        style={[styles.refreshBar, { top: contentInsetTop + spacing.s }]}
       />
     </View>
   );
@@ -258,11 +260,9 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     paddingHorizontal: spacing.m1,
-    paddingTop: CONTENT_PADDING_TOP,
   },
   refreshBar: {
     position: 'absolute',
-    top: spacing.s,
     left: spacing.m1,
     right: spacing.m1,
   },

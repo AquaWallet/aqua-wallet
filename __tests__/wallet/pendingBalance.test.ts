@@ -37,7 +37,7 @@ describe('computeOutflow (per-asset debits of one broadcast)', () => {
         asset: Asset.fromId(AssetId.USDT_LIQUID),
         amount: 5_000_000,
         feeAmount: 20_000,
-        feeInAsset: true,
+        isTaxiFee: true,
       }),
     ).toEqual({ [AssetId.USDT_LIQUID]: 5_020_000 });
   });

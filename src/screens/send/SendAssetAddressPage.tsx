@@ -42,6 +42,7 @@ import type {
   ValidationResult,
 } from '../../services';
 import { logger } from '../../utils/logger';
+import { useDebouncedTimer } from '../../hooks';
 import {
   reduceSendAddressError,
   initialSendAddressErrorState,
@@ -51,6 +52,7 @@ import {
 const LOG_TAG = 'SendAssetAddressPage';
 
 const PASTED_TOAST_GAP_ABOVE_NEXT = 24;
+const IDLE_COMMIT_MS = 1500;
 
 export interface SendAssetAddressPageProps {
   assetId: AssetId;
@@ -107,7 +109,8 @@ export const SendAssetAddressPage: React.FC<SendAssetAddressPageProps> = ({
   const [expiryWarning, setExpiryWarning] = useState<string | null>(null);
   const [parsedAddress, setParsedAddress] = useState<ParsedAddress | undefined>(undefined);
   const seqRef = useRef(0);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const validationTimer = useDebouncedTimer();
+  const idleCommitTimer = useDebouncedTimer();
   const scrollViewRef = useRef<ScrollViewInstance>(null);
   const nextButtonRef = useRef<HostInstance>(null);
 
@@ -167,10 +170,8 @@ export const SendAssetAddressPage: React.FC<SendAssetAddressPageProps> = ({
       const seq = ++seqRef.current;
       dispatchError({ type: 'change', committed: commit, seq });
 
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      validationTimer.cancel();
+      idleCommitTimer.cancel();
 
       if (newAddress.trim().length === 0) {
         setIsValidating(false);
@@ -192,9 +193,13 @@ export const SendAssetAddressPage: React.FC<SendAssetAddressPageProps> = ({
       const needsNetwork = isValidLightningAddressFormat(trimmed) || isValidLNURL(trimmed);
       const debounceMs = needsNetwork ? 600 : 300;
 
+      if (needsNetwork && !commit) {
+        idleCommitTimer.schedule(() => dispatchError({ type: 'commit' }), IDLE_COMMIT_MS);
+      }
+
       setIsValidating(true);
 
-      debounceTimerRef.current = setTimeout(async () => {
+      validationTimer.schedule(async () => {
         const result = await validateAddressRef.current(newAddress);
 
         dispatchError({
@@ -219,7 +224,7 @@ export const SendAssetAddressPage: React.FC<SendAssetAddressPageProps> = ({
         }
       }, debounceMs);
     },
-    [applyValidationPayloads, autoAdvance, emitContinue],
+    [applyValidationPayloads, autoAdvance, emitContinue, validationTimer, idleCommitTimer],
   );
 
   const handlePaste = useCallback(async () => {
@@ -267,11 +272,14 @@ export const SendAssetAddressPage: React.FC<SendAssetAddressPageProps> = ({
   // whose 1-sat LUD-06 floor sits below the swap minimum.
   const lnurlSendRange = lnurlPayParams ? getLightningSendLimits(lnurlPayParams) : null;
 
+  // Android hides the keyboard (back / gesture) without blurring the field.
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidHide', handleBlur);
+    return () => subscription.remove();
+  }, [handleBlur]);
+
   useEffect(() => {
     return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
       // Drops in-flight validations, so an unmounted page never calls onContinue.
       seqRef.current++;
     };

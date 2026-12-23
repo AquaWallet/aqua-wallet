@@ -112,19 +112,19 @@ export type FeeFiatSource =
 export function formatTransactionFee(
   feeAmount: number,
   txAsset: Asset,
-  feeInAsset: boolean,
+  isTaxiFee: boolean,
   displayUnit: DisplayUnit,
   currency: CurrencyCode,
   fiat: FeeFiatSource,
 ): FormattedFee {
-  const feeAsset = Asset.fromId(feeAssetIdFor(txAsset, feeInAsset));
+  const feeAsset = Asset.fromId(feeAssetIdFor(txAsset, isTaxiFee));
 
   const feeFormatted = utilsService.format.crypto(feeAmount, feeAsset, displayUnit, currency, {
     withTicker: true,
   });
 
   let feeAmountFiat: string | undefined;
-  if (feeInAsset) {
+  if (isTaxiFee) {
     feeAmountFiat = undefined;
   } else if (fiat.kind === 'live') {
     // satoshiToFiat converts at the global rate; the passed rate only supplies the currency label.

@@ -7,6 +7,7 @@ import { AquaPrimitiveColors, fadeColor } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { MarketplaceTileIcon, MarketplaceTileIconSource } from './MarketplaceTileIcon';
 import { MarketplaceComingSoonChip } from './MarketplaceComingSoonChip';
+import { PopOnTap } from '../Animated/PopOnTap';
 
 const ICON_TILE_SIZE = 40;
 const ICON_SIZE = 18;
@@ -36,7 +37,7 @@ export const MarketplaceListItem: React.FC<MarketplaceListItemProps> = ({
   const isTappable = isEnabled && !isComingSoon;
   const dim = (color: string) => (isEnabled ? color : fadeColor(color, DIMMED_OPACITY));
 
-  return (
+  const item = (
     <AquaListItem
       title={title}
       titleColor={dim(theme.colors.textPrimary)}
@@ -58,6 +59,8 @@ export const MarketplaceListItem: React.FC<MarketplaceListItemProps> = ({
       showSeparator={showSeparator}
     />
   );
+
+  return isComingSoon ? <PopOnTap disabled={!isEnabled}>{item}</PopOnTap> : item;
 };
 
 const styles = StyleSheet.create({

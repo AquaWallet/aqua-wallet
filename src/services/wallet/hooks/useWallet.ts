@@ -5,7 +5,7 @@
  * below) take an Asset instance, not a bare assetId, and resolve via asset.id internally.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { walletService } from '../WalletService';
 import { WalletEvent, EMPTY_BALANCE, type Asset, type AssetId, type AssetBalance } from '../types';
 import type { AssetPreferences } from '../../settings/types';
@@ -14,11 +14,28 @@ import { logger } from '../../../utils/logger';
 
 const LOG_TAG = 'useWallet';
 
+// Until the first balance pass every balance is a zero placeholder, which would hide every asset
+// shown only because it is held; the last known set stands in until then.
+const heldAssetKey = (previous: string): string =>
+  walletService.balancesLoaded
+    ? walletService
+        .getAssets()
+        .filter(asset => walletService.holdsAsset(asset.id))
+        .map(asset => asset.id)
+        .join(',')
+    : previous;
+
 export function useWallet() {
   const [assets, setAssets] = useState<Asset[]>(() => walletService.getAssets());
   const [fiatValuation, setFiatValuation] = useState(() => walletService.getFiatValuation());
   const [hasTransactions, setHasTransactions] = useState(() => walletService.hasAnyTransaction());
   const [isLoading, setIsLoading] = useState(() => !walletService.balancesLoaded);
+  // Keyed on which assets are held, so a balance or price tick that keeps the set re-renders nothing
+  const [heldKey, setHeldKey] = useState(() => heldAssetKey(''));
+  const heldAssetIds = useMemo<ReadonlySet<string>>(
+    () => new Set(heldKey ? heldKey.split(',') : []),
+    [heldKey],
+  );
 
   useEffect(() => {
     const handleUpdate = (_eventName?: string) => {
@@ -27,6 +44,7 @@ export function useWallet() {
       setFiatValuation(walletService.getFiatValuation());
       setHasTransactions(walletService.hasAnyTransaction());
       setIsLoading(!walletService.balancesLoaded);
+      setHeldKey(previous => heldAssetKey(previous));
     };
 
     // Immediately sync with current WalletService state
@@ -59,6 +77,7 @@ export function useWallet() {
     const data = await walletService.refresh();
     setAssets(data);
     setFiatValuation(walletService.getFiatValuation());
+    setHeldKey(previous => heldAssetKey(previous));
   };
 
   const getMnemonic = useCallback(async (walletId: string): Promise<string[] | null> => {
@@ -133,6 +152,7 @@ export function useWallet() {
     fiatValuation,
     hasTransactions,
     isLoading,
+    heldAssetIds,
     refetch,
     getMnemonic,
     getReceiveAddress,

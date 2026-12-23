@@ -29,6 +29,7 @@ import {
   useTranslation,
   useSecureScreen,
 } from '../../services';
+import { useAfterHidden } from '../../hooks';
 import {
   loadQuizForWallet,
   validateQuiz,
@@ -36,7 +37,7 @@ import {
   BACKUP_QUIZ_OPTIONS_PER_QUESTION,
   type QuizChallenge,
 } from '../../services/backup';
-import { useModal, ModalType } from '../../contexts';
+import { useAppSheets } from '../../contexts';
 import { logger } from '../../utils/logger';
 
 const LOG_TAG = 'BackupQuizScreen';
@@ -73,7 +74,9 @@ export const BackupQuizScreen: React.FC = () => {
 
   const targetWalletId = route.params?.walletId ?? currentWallet?.id;
   const { setValue } = useWalletSettings(targetWalletId ?? '');
-  const { currentModal, setCurrentModal } = useModal();
+  const { show } = useAppSheets();
+  const [isQuizFailedVisible, setIsQuizFailedVisible] = useState(false);
+  const { afterHidden, onHidden: handleQuizFailedHidden } = useAfterHidden();
 
   const [challenge, setChallenge] = useState<QuizChallenge | null>(null);
   const [selections, setSelections] = useState<(number | null)[]>([]);
@@ -151,12 +154,11 @@ export const BackupQuizScreen: React.FC = () => {
     try {
       const isCorrect = validateQuiz(challenge, selections as number[]);
       if (!isCorrect) {
-        setCurrentModal(ModalType.BACKUP_QUIZ_FAILED);
+        setIsQuizFailedVisible(true);
         return;
       }
       await setValue(WalletSettingKeys.isBackedUp, 'true');
-      setCurrentModal(ModalType.BACKUP_VERIFIED);
-      exitBackupFlow();
+      show({ type: 'backupVerified' }, { after: exitBackupFlow });
     } catch (error) {
       logger.error(LOG_TAG, 'Failed to confirm backup', error);
     } finally {
@@ -165,7 +167,7 @@ export const BackupQuizScreen: React.FC = () => {
   };
 
   const handleTryAgain = async () => {
-    setCurrentModal(ModalType.NONE);
+    setIsQuizFailedVisible(false);
     if (!targetWalletId) return;
 
     const generated = await loadQuiz(targetWalletId);
@@ -175,8 +177,8 @@ export const BackupQuizScreen: React.FC = () => {
   };
 
   const handleErrorBackupLater = () => {
-    setCurrentModal(ModalType.NONE);
-    exitBackupFlow();
+    afterHidden(exitBackupFlow);
+    setIsQuizFailedVisible(false);
   };
 
   const shellProps = {
@@ -267,8 +269,9 @@ export const BackupQuizScreen: React.FC = () => {
       </View>
 
       <AquaModalSheet
-        visible={currentModal === ModalType.BACKUP_QUIZ_FAILED}
-        onClose={() => setCurrentModal(ModalType.NONE)}
+        visible={isQuizFailedVisible}
+        onClose={() => setIsQuizFailedVisible(false)}
+        onHidden={handleQuizFailedHidden}
         title={t('backupIncorrectWordsTitle')}
         message={t('backupIncorrectWordsDescription')}
         primaryButtonText={t('tryAgain')}

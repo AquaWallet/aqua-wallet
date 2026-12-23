@@ -7,4 +7,9 @@ export type {
   EulenDepositResponse,
   EulenDepositStatus,
 } from './types';
-export { isDepositPendingUserAction, isDepositPendingProviderAction } from './types';
+export {
+  isDepositPendingUserAction,
+  isDepositPendingProviderAction,
+  isDepositCredited,
+  isDepositFailed,
+} from './types';

@@ -11,7 +11,11 @@ let mockWallets = [WALLET_A];
 
 jest.mock('../../src/navigation', () => ({
   Routes: jest.requireActual('../../src/navigation/types').Routes,
-  useAppNavigation: () => ({ reset: mockReset }),
+  useAppNavigation: () => ({
+    reset: mockReset,
+    setOptions: jest.fn(),
+    addListener: () => () => {},
+  }),
 }));
 // Ships ESM that jest's transformIgnorePatterns does not cover.
 jest.mock('@react-navigation/native', () => ({ useRoute: () => ({ params: undefined }) }));
@@ -26,41 +30,44 @@ jest.mock('../../src/services', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   useUtils: () => ({}),
 }));
-jest.mock('../../src/contexts', () => ({
-  ModalType: jest.requireActual('../../src/contexts/ModalContext').ModalType,
-  useModal: () => ({
-    currentModal: jest.requireActual('../../src/contexts/ModalContext').ModalType.WALLET_DELETE,
-    setCurrentModal: jest.fn(),
-  }),
-}));
 // The design-system barrel pulls in untransformed native libraries, so it is stubbed down to plain
-// RN primitives; the confirm sheet exposes only its primary action.
+// RN primitives; list rows are pressable by title, and a sheet exposes only its primary action and
+// reports hidden as soon as it closes.
 jest.mock('../../src/components', () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const { createElement } = require('react');
+  const { createElement, useEffect, useRef } = require('react');
   const { TouchableOpacity, View } = require('react-native');
   /* eslint-enable @typescript-eslint/no-require-imports */
   const stubView = () => createElement(View);
   return {
     AQUA_TOP_APP_BAR_CONTENT_TOP: 0,
     AquaIcon: new Proxy({}, { get: () => stubView }),
-    AquaListItem: stubView,
+    AquaListItem: ({ title, onTap }: { title: string; onTap?: () => void }) =>
+      createElement(TouchableOpacity, { testID: title, onPress: onTap }),
     AquaTopAppBar: stubView,
     AquaModalSheet: ({
       visible,
       title,
       onPrimaryButtonPress,
+      onHidden,
     }: {
       visible: boolean;
       title: string;
       onPrimaryButtonPress: () => void;
-    }) =>
-      visible
+      onHidden?: () => void;
+    }) => {
+      const wasVisible = useRef(visible);
+      useEffect(() => {
+        if (wasVisible.current && !visible) onHidden?.();
+        wasVisible.current = visible;
+      });
+      return visible
         ? createElement(TouchableOpacity, {
             testID: `${title}-confirm`,
             onPress: onPrimaryButtonPress,
           })
-        : null,
+        : null;
+    },
   };
 });
 jest.mock('../../src/screens/shared', () => ({
@@ -82,6 +89,7 @@ describe('WalletDetailsScreen deleting a wallet', () => {
     mockWallets = [WALLET_A];
     const screen = await render(<WalletDetailsScreen />);
 
+    await fireEvent.press(screen.getByTestId('deleteWallet'));
     await act(async () => await fireEvent.press(screen.getByTestId('areYouSure-confirm')));
 
     expect(mockReset).toHaveBeenCalledWith({
@@ -95,6 +103,7 @@ describe('WalletDetailsScreen deleting a wallet', () => {
     mockWallets = [WALLET_A, WALLET_B];
     const screen = await render(<WalletDetailsScreen />);
 
+    await fireEvent.press(screen.getByTestId('deleteWallet'));
     await act(async () => await fireEvent.press(screen.getByTestId('areYouSure-confirm')));
 
     expect(mockDeleteWallet).toHaveBeenCalledWith(WALLET_A.id);

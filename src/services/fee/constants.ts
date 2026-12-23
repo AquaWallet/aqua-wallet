@@ -3,8 +3,6 @@ import type { TranslationKey } from '../../i18n';
 
 export const MEMPOOL_API_URL = 'https://mempool.space/api/v1/fees/recommended';
 
-export const BLOCKSTREAM_API_URL = 'https://blockstream.info/api/fee-estimates';
-
 /** Virtual bytes per kilobyte (for sat/kB to Sat/vB conversion) */
 export const VB_PER_KB = 1000;
 
@@ -16,6 +14,9 @@ export const LIQUID_DEFAULT_FEE_RATE = 0.1;
  * produce a real estimate (zero L-BTC balance or GDK error).
  */
 export const ESTIMATED_LIQUID_SEND_NETWORK_FEE = 44;
+
+/** Typical BTC send (1 P2WPKH input, 2 outputs); prices a shortfall GDK could not size. */
+export const ESTIMATED_BITCOIN_SEND_VSIZE = 141;
 
 /** Minimum Bitcoin fee rate in Sat/vB */
 export const BITCOIN_MIN_FEE_RATE = 1.0;

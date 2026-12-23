@@ -90,6 +90,9 @@ export class SwapOrder {
   claimTxHash?: string;
   refundTxHash?: string;
 
+  /** The signed claim of a Lightning receive, kept to send again; see markClaimBroadcastAttempt. */
+  claimTxHex?: string;
+
   /** A refund handed to the network but not yet seen back; see markRefundBroadcastAttempt. */
   refundTxHex?: string;
 
@@ -121,7 +124,14 @@ export class SwapOrder {
   }
 
   get isActive(): boolean {
-    const activeStatuses = ['waiting', 'processing', 'exchanging', 'sending', 'refunding'];
+    const activeStatuses = [
+      'waiting',
+      'processing',
+      'exchanging',
+      'sending',
+      'claiming',
+      'refunding',
+    ];
     return activeStatuses.includes(this.status);
   }
 

@@ -1,5 +1,5 @@
-import React, { useCallback } from 'react';
-import { View, StyleSheet, StatusBar, Alert, Linking } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { View, StyleSheet, StatusBar, Alert, Linking, AppState } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { Camera } from 'react-native-vision-camera';
@@ -44,6 +44,7 @@ export const QrScannerScreen: React.FC = () => {
   const { put: putSweepKey } = useSweepKey();
 
   const insets = useSafeAreaInsets();
+  const isAwaitingSettingsRef = useRef(false);
   // handleQrDetected is declared further down because it needs releaseScan from this hook;
   // the arrow defers the lookup until a code is actually scanned.
   const { device, permission, isActive, torch, toggleTorch, codeScanner, releaseScan } =
@@ -54,9 +55,27 @@ export const QrScannerScreen: React.FC = () => {
       onPermissionDenied: () =>
         Alert.alert(t('qrScannerCameraPermissionTitle'), t('qrScannerCameraPermissionMessage'), [
           { text: t('cancel'), onPress: () => navigation.goBack() },
-          { text: t('openSettings'), onPress: () => Linking.openSettings() },
+          {
+            text: t('openSettings'),
+            onPress: () => {
+              isAwaitingSettingsRef.current = true;
+              void Linking.openSettings();
+            },
+          },
         ]),
     });
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' || !isAwaitingSettingsRef.current) return;
+      isAwaitingSettingsRef.current = false;
+      if (Camera.getCameraPermissionStatus() !== 'granted') {
+        logger.log(LOG_TAG, 'Back from Settings without camera permission, closing scanner');
+        navigation.goBack();
+      }
+    });
+    return () => subscription.remove();
+  }, [navigation]);
 
   const { assetId, source, chipAddress } = route.params ?? {};
   const isScanningKey = source === 'chipKey';

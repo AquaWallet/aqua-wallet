@@ -8,7 +8,7 @@ import { useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import { Routes, useAppNavigation } from '../../navigation';
 import type { RootStackParamList } from '../../navigation/types';
-import { useModal } from '../../contexts';
+import { useAppSheets } from '../../contexts';
 import {
   useApp,
   useWallet,
@@ -17,6 +17,8 @@ import {
   WalletSettingKeys,
   AppSettingKeys,
   useTranslation,
+  getCountryReferenceCurrency,
+  deviceCountry,
 } from '../../services';
 import type { Region } from '../../services';
 import { logger } from '../../utils/logger';
@@ -28,30 +30,46 @@ export const SelectRegionOnboardingScreen: React.FC = () => {
   const { theme } = useAquaTheme();
   const navigation = useAppNavigation();
   const { t } = useTranslation();
-  const { setCurrentModal } = useModal();
-  const pendingModal = route.params?.pendingModal;
+  const { show } = useAppSheets();
+  const { pendingSheet } = route.params;
   const { currentWallet } = useApp();
   const { updateRegionAssetPreferences } = useWallet();
 
   const walletId = currentWallet!.id;
-  const { region, setValue: setWalletSetting } = useWalletSettings(walletId);
+  const {
+    region,
+    referenceCurrency,
+    setValue: setWalletSetting,
+    setReferenceCurrency,
+  } = useWalletSettings(walletId);
   const { assetPreferences, setValue: setAppSetting } = useAppSettings();
+
+  const suggestedIso = region ?? deviceCountry();
 
   const regionRef = useRef(region);
   regionRef.current = region;
+  const isFinishingRef = useRef(false);
 
-  // Always the final step of the naming flow — show the pending "wallet created/restored"
-  // modal (if any) and land on Home, whether the user picked a region or skipped.
+  // The last step of the naming flow, whether the user picked a region or skipped.
   const finishAndGoHome = useCallback(() => {
-    if (pendingModal) setCurrentModal(pendingModal);
-    navigation.reset({ index: 0, routes: [{ name: Routes.HOME }] });
-  }, [pendingModal, setCurrentModal, navigation]);
+    show(pendingSheet, {
+      after: () => navigation.reset({ index: 0, routes: [{ name: Routes.HOME }] }),
+    });
+  }, [pendingSheet, show, navigation]);
 
   const handleSelectRegion = useCallback(
     async (selectedRegion: Region) => {
+      if (isFinishingRef.current) return;
+      isFinishingRef.current = true;
       const previousRegion = regionRef.current;
 
-      await setWalletSetting(WalletSettingKeys.region, selectedRegion.iso);
+      try {
+        await setWalletSetting(WalletSettingKeys.region, selectedRegion.iso);
+      } catch (error) {
+        logger.error(LOG_TAG, 'Failed to save the region', error);
+        isFinishingRef.current = false;
+        return;
+      }
 
       const updatedPrefs = updateRegionAssetPreferences(
         previousRegion,
@@ -67,9 +85,20 @@ export const SelectRegionOnboardingScreen: React.FC = () => {
         }
       }
 
+      const regionCurrency = getCountryReferenceCurrency(selectedRegion.iso);
+      if (regionCurrency && regionCurrency.currency !== referenceCurrency) {
+        try {
+          await setReferenceCurrency(regionCurrency.currency, regionCurrency.source);
+        } catch (error) {
+          logger.error(LOG_TAG, 'Failed to set the region currency', error);
+        }
+      }
+
       finishAndGoHome();
     },
     [
+      referenceCurrency,
+      setReferenceCurrency,
       setWalletSetting,
       setAppSetting,
       assetPreferences,
@@ -78,9 +107,20 @@ export const SelectRegionOnboardingScreen: React.FC = () => {
     ],
   );
 
+  const handleSkip = () => {
+    if (isFinishingRef.current) return;
+    isFinishingRef.current = true;
+    finishAndGoHome();
+  };
+
   const renderItemTrailing = useCallback(
-    (_item: Region) => <AquaIcon.chevronForward size={20} color={theme.colors.textSecondary} />,
-    [theme.colors.textSecondary],
+    (item: Region) =>
+      item.iso === suggestedIso ? (
+        <AquaIcon.check size={20} color={theme.colors.accentBrand} />
+      ) : (
+        <AquaIcon.chevronForward size={20} color={theme.colors.textSecondary} />
+      ),
+    [suggestedIso, theme.colors.accentBrand, theme.colors.textSecondary],
   );
 
   return (
@@ -108,12 +148,13 @@ export const SelectRegionOnboardingScreen: React.FC = () => {
         <RegionSearchList
           onSelectRegion={handleSelectRegion}
           renderItemTrailing={renderItemTrailing}
-          selectedIso={region}
+          selectedIso={suggestedIso}
+          pinnedIso={suggestedIso}
         />
       </View>
 
       <View style={styles.skipContainer}>
-        <AquaButton.secondary text={t('skip')} onPress={finishAndGoHome} />
+        <AquaButton.secondary text={t('skip')} onPress={handleSkip} />
       </View>
     </SafeAreaView>
   );

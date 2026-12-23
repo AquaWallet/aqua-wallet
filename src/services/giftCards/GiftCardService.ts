@@ -2,14 +2,12 @@ import type { CurrencyCode } from '../utils/types';
 import type { GiftCardDeviceOrders, GiftCardProvider } from './GiftCardProvider';
 import { GiftCardPriceChangedError } from './payment/errors';
 import type { GiftCardPaymentMethodId } from './payment/types';
-import { tbcProvider } from './providers/tbc/TbcProvider';
 import { usebitcoinProvider } from './providers/usebitcoin/UseBitcoinProvider';
 import {
   GiftCardProviderId,
   type GiftCardContact,
   type GiftCardImageCrop,
   type GiftCardOrder,
-  type GiftCardOrderSummary,
   type GiftCardProduct,
   type GiftCardQuote,
   type GiftCardSummary,
@@ -56,14 +54,6 @@ export class GiftCardService {
     preferredCurrency?: CurrencyCode,
   ): Promise<GiftCardProduct> {
     return this.provider(provider).getProduct(cardId, preferredCurrency);
-  }
-
-  listOrders(provider: GiftCardProviderId, walletId: string): Promise<GiftCardOrderSummary[]> {
-    const vendor = this.provider(provider);
-    if (!vendor.listOrders) {
-      throw new Error(`Gift card provider ${provider} keeps its orders on the device`);
-    }
-    return vendor.listOrders(walletId);
   }
 
   // These run during render: an unknown provider answers "none" rather than throwing.
@@ -113,24 +103,8 @@ export class GiftCardService {
     }
     return { quote, order };
   }
-
-  /** Every provider is tried before the first failure is reported. */
-  async clearProviderSessions(walletId: string): Promise<void> {
-    const results = await Promise.allSettled(
-      Object.values(this.providers)
-        .filter((vendor): vendor is GiftCardProvider => vendor !== undefined)
-        .map(vendor => vendor.clearWallet(walletId)),
-    );
-    const failure = results.find(
-      (result): result is PromiseRejectedResult => result.status === 'rejected',
-    );
-    if (failure) {
-      throw failure.reason;
-    }
-  }
 }
 
 export const giftCardService = new GiftCardService({
-  [GiftCardProviderId.TBC]: tbcProvider,
   [GiftCardProviderId.USEBITCOIN]: usebitcoinProvider,
 });

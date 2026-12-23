@@ -85,7 +85,6 @@ import {
   verifySwapOrderAgainstUserInput,
   isSwapPsetDeltaApproved,
 } from './sideswapVerification';
-import type { LocalizableError } from '../../errors/LocalizableError';
 import { feeEstimateService } from '../../fee/FeeEstimateService';
 import { LIQUID_DEFAULT_FEE_RATE } from '../../fee/constants';
 import { FeeEstimateTimeoutError } from '../../wallet/feeEstimateTimeout';
@@ -664,34 +663,6 @@ export class SideSwapProvider extends BaseSwapProvider {
     }
 
     return amount;
-  }
-
-  /**
-   * Build the FAILED SwapOrder for a swap/peg that threw: classify into a localized
-   * `error`, keep the raw `errorMessage`, and (for pegs) mark the DB order FAILED.
-   */
-  private async buildFailedSwapOrder(
-    order: SwapOrder,
-    error: unknown,
-    classify: (error: unknown) => LocalizableError,
-    pegOrderId?: string,
-  ): Promise<SwapOrder> {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    logger.error(LOG_TAG, `${order.quote.type} execution failed:`, errorMessage);
-
-    if (pegOrderId) {
-      await swapOrderStorage
-        .updateStatus(pegOrderId, DbSwapOrderStatus.FAILED)
-        .catch(e => logger.error(LOG_TAG, `Failed to mark order ${pegOrderId} as FAILED:`, e));
-    }
-
-    return {
-      ...order,
-      status: SwapFlowState.FAILED,
-      errorMessage,
-      error: classify(error),
-      updatedAt: Date.now(),
-    };
   }
 
   /**

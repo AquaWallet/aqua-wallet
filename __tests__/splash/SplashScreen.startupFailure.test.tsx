@@ -61,7 +61,7 @@ jest.mock('../../src/components', () => {
   const stub = new Proxy({}, { get: () => () => createElement(View) });
   return { AquaIcon: stub, AquaText: stub };
 });
-jest.mock('../../src/hooks', () => ({ useNavigationBarColor: jest.fn() }));
+jest.mock('../../src/hooks', () => ({ useNavigationBarIconStyle: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
   useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
@@ -189,6 +189,7 @@ jest.mock('../../src/plugins/PluginRegistry', () => ({
 jest.mock('../../src/plugins/PluginContextFactory', () => ({ createPluginContext: jest.fn() }));
 jest.mock('../../src/i18n', () => ({
   applyLanguage: jest.fn(() => Promise.resolve()),
+  deviceLanguageCode: () => 'en',
   resources: {},
   t: (key: string) => key,
 }));

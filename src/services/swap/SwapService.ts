@@ -37,6 +37,7 @@ import {
   getSwapPairsFor,
   getSwapType,
   isPegOrder,
+  isBtcLusdtShiftPair,
   getSwappableAssets,
 } from './types';
 import { swapOrderStorage } from './SwapOrderStorage';
@@ -60,6 +61,7 @@ export type SwapServiceEvent = 'statusChanged' | 'quoteUpdated' | 'orderUpdated'
 
 export interface CrossChainProviderLimits extends CrossChainLimitRange {
   feePercent: number;
+  rate: number;
 }
 
 /**
@@ -68,7 +70,7 @@ export interface CrossChainProviderLimits extends CrossChainLimitRange {
  * quote/order/status for the active flow — none of it persists across restarts.
  *
  * - Cross-chain swap types require resolveCrossChainProvider()/resolveCrossChainProviderAuto() to
- *   run first, or getProviderForType throws.
+ *   run first, or getProviderForType throws; BTC <-> L-USDt always goes to SideShift.
  * - initialize() also resumes each provider's own active-order polling and installs a debounced
  *   AppState listener that re-triggers Boltz monitoring on foreground, since JS timers and the WS
  *   connection can go stale while backgrounded.
@@ -139,7 +141,7 @@ class SwapService extends EventEmitter {
     this.sideSwapProvider.initialize(liquidNetwork, bitcoinNetwork);
     this.lightningProvider.initialize(liquidNetwork);
     this.changellyProvider.initialize();
-    this.sideShiftProvider.initialize();
+    this.sideShiftProvider.initialize(liquidNetwork, bitcoinNetwork);
 
     // Connect Boltz WebSocket for real-time swap status updates.
     // Fire-and-forget: polling serves as fallback if WS connection fails.
@@ -293,7 +295,7 @@ class SwapService extends EventEmitter {
     this.setStatus(SwapFlowState.FETCHING_QUOTE);
 
     try {
-      const provider = this.getProviderForType(swapType);
+      const provider = this.getProviderForType(swapType, sendAsset, receiveAsset);
 
       const quote = await provider.getQuote(params);
 
@@ -394,16 +396,14 @@ class SwapService extends EventEmitter {
    * implements one, otherwise falls back to a local, side-effect-free wrapper.
    */
   async createOrder(quote: SwapQuote): Promise<SwapOrder> {
-    const provider = this.getProviderForType(quote.type);
-    const order = provider.createOrder
-      ? await provider.createOrder(quote)
-      : {
-          id: this.generateOrderId(),
-          quote,
-          status: SwapFlowState.PENDING_EXECUTION,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
+    const provider = this.getProviderForType(quote.type, quote.sendAsset, quote.receiveAsset);
+    const order = (await provider.createOrder?.(quote)) ?? {
+      id: this.generateOrderId(),
+      quote,
+      status: SwapFlowState.PENDING_EXECUTION,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
 
     this.pendingOrder = order;
     this.setStatus(SwapFlowState.PENDING_EXECUTION);
@@ -451,7 +451,11 @@ class SwapService extends EventEmitter {
     try {
       this.updateOrder({ status: SwapFlowState.EXECUTING });
 
-      const provider = this.getProviderForType(swapType);
+      const provider = this.getProviderForType(
+        swapType,
+        order.quote.sendAsset,
+        order.quote.receiveAsset,
+      );
       const result = await provider.executeSwap(order);
 
       this.pendingOrder = result;
@@ -535,6 +539,10 @@ class SwapService extends EventEmitter {
   /** Swap Orders screen: settle a stuck Lightning swap now. */
   async retryLightningSettlement(orderId: string): Promise<LnSettlementRetryOutcome> {
     return this.lightningProvider.retrySettlement(orderId);
+  }
+
+  async canSignLightningSettlement(orderId: string): Promise<boolean> {
+    return this.lightningProvider.canSignSettlement(orderId);
   }
 
   /**
@@ -633,6 +641,10 @@ class SwapService extends EventEmitter {
     return this.lightningProvider.checkDirectionAvailability(kind);
   }
 
+  async getSideShiftAvailability(): Promise<ProviderAvailability> {
+    return this.sideShiftProvider.checkAvailability();
+  }
+
   /** Network fee of a Lightning send's lockup transaction, before the swap exists. */
   async estimateLightningLockupFee(lockupAmount: number): Promise<number> {
     return this.lightningProvider.estimateSubmarineLockupFee(lockupAmount);
@@ -710,6 +722,7 @@ class SwapService extends EventEmitter {
         minAmount: quote.minAmount,
         maxAmount: quote.maxAmount,
         feePercent: typeof feePercentRaw === 'number' ? feePercentRaw : 0,
+        rate: quote.exchangeRate,
       };
     })();
 
@@ -804,7 +817,11 @@ class SwapService extends EventEmitter {
     }
   }
 
-  private getProviderForType(swapType: SwapType): SwapProviderInterface {
+  private getProviderForType(
+    swapType: SwapType,
+    sendAsset: Asset,
+    receiveAsset: Asset,
+  ): SwapProviderInterface {
     if (!this.implementedSwapTypes.has(swapType)) {
       throw new Error(`Swap type ${swapType} is not yet implemented`);
     }
@@ -817,6 +834,9 @@ class SwapService extends EventEmitter {
       case SwapType.LIGHTNING_SWAP:
         return this.lightningProvider;
       case SwapType.CROSS_CHAIN_SWAP:
+        if (isBtcLusdtShiftPair(sendAsset, receiveAsset)) {
+          return this.sideShiftProvider;
+        }
         if (!this.resolvedCrossChainProvider) {
           throw new Error('Call resolveCrossChainProvider() before cross-chain operations');
         }

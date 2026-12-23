@@ -77,7 +77,7 @@ describe('buildGhostSendTransaction — fee formatting', () => {
     svc.satoshiToFiat.mockReset();
   });
 
-  it('taxi (feeInAsset): fee formats against the sent asset with no fiat, even with a rate', () => {
+  it('taxi (isTaxiFee): fee formats against the sent asset with no fiat, even with a rate', () => {
     const tx = buildGhostSendTransaction({
       txHash: 'abc',
       asset: usdt,
@@ -86,7 +86,7 @@ describe('buildGhostSendTransaction — fee formatting', () => {
       displayUnit: DisplayUnit.BTC,
       rate: usdRate,
       feeAmount: 7_000_000, // 0.07 USDt
-      feeInAsset: true,
+      isTaxiFee: true,
     });
 
     expect(tx.feeAmount).toBe(7_000_000);
@@ -95,7 +95,7 @@ describe('buildGhostSendTransaction — fee formatting', () => {
     expect(svc.satoshiToFiat).not.toHaveBeenCalled();
   });
 
-  it('taxi (feeInAsset): outflow includes the fee, recipient gets stays fee-exclusive', () => {
+  it('taxi (isTaxiFee): outflow includes the fee, recipient gets stays fee-exclusive', () => {
     const tx = buildGhostSendTransaction({
       txHash: 'abc',
       asset: usdt,
@@ -104,7 +104,7 @@ describe('buildGhostSendTransaction — fee formatting', () => {
       displayUnit: DisplayUnit.BTC,
       rate: usdRate,
       feeAmount: 7_000_000,
-      feeInAsset: true,
+      isTaxiFee: true,
     });
 
     expect(tx.amount).toBe(-507_000_000);
@@ -123,7 +123,7 @@ describe('buildGhostSendTransaction — fee formatting', () => {
       displayUnit: DisplayUnit.BTC,
       rate: null,
       feeAmount: 7_000_000,
-      feeInAsset: true,
+      isTaxiFee: true,
     });
 
     expect(tx.amount).toBe(-2_847_000_000);
@@ -161,7 +161,7 @@ describe('buildGhostSendTransaction — fee formatting', () => {
       displayUnit: DisplayUnit.BTC,
       rate: usdRate,
       feeAmount: 7_000_000,
-      feeInAsset: true,
+      isTaxiFee: true,
       feeFormatted: '0.07 USDT (frozen)',
       feeAmountFiat: '$0.07 (frozen)',
     });

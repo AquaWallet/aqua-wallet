@@ -6,13 +6,14 @@ import type { AssetId, Asset, GiftCardProviderId, GiftCardsTab } from '../servic
 import type { LnurlWithdrawParams } from '../services/address/types';
 import type { SamRockRequest } from '../services/samrock/samRockLink';
 import type { Transaction, FiatRateSnapshot } from '../services/transactions/types';
-import type { ModalType } from '../contexts';
+import type { AppSheet } from '../contexts';
 import type { ChipBalance } from '../services/pokerchip';
 import type { DisplayUnit } from '../services/utils/units';
 import type { CurrencyCode } from '../services/utils/types';
 import type { RampOrder, RampOrderListItem, RampProvider } from '../services/nativeBuys/types';
 import type { ServiceType } from '../services/swap/types';
 import type { SwapProviderRow } from '../components/swap';
+import type { EulenDepositStatus } from '../services/depix/types';
 
 export type { NativeStackNavigationOptions };
 
@@ -64,8 +65,8 @@ export interface SendSuccessParams extends TxSuccessBaseParams {
   transactionId: string;
   recipientAddress: string;
   sentAmount?: number; // cross-chain deposit; `amount` stays what the recipient gets
-  feeAmount?: number; // raw fee amount, in the fee asset's smallest unit — see feeInAsset
-  feeInAsset?: boolean; // Fee is denominated in the sent asset (taxi L-USDt fee), not L-BTC
+  feeAmount?: number; // raw fee amount, in the fee asset's smallest unit
+  isTaxiFee?: boolean;
   feeFormatted?: string; // Includes ticker, e.g. "0.00001234 BTC"
   feeAmountFiat?: string; // e.g., "$0.56"
   fiatRateSnapshot?: FiatRateSnapshot;
@@ -131,7 +132,9 @@ export type RootStackParamList = {
   '/wallet-restore-review': { words: string[] } & ReturnToParams;
   '/walletRestoredSuccessfullyScreen': undefined;
   '/walletCreatedSuccessfullyScreen': undefined;
-  '/selectRegionOnboarding': { pendingModal?: ModalType } | undefined;
+  '/selectRegionOnboarding': {
+    pendingSheet: Extract<AppSheet, { type: 'walletCreated' | 'walletRestored' }>;
+  };
 
   // Main App
   // Preselect Swap assets and amount; consumed once by SwapTab.
@@ -307,11 +310,14 @@ export type RootStackParamList = {
   // Depix (PIX on-ramp)
   '/depixScreen': undefined;
   '/depixAmountEntryScreen': undefined;
+  '/depixKycScreen': undefined;
   '/depixQrScreen': {
-    qrCopyPaste: string;
     depositId: number;
-    amountBrlCents: number;
+    qrCopyPaste?: string;
+    amountBrlCents?: number;
+    netAmountBrlCents?: number;
     feeBrlCents?: number;
+    status?: EulenDepositStatus;
   };
 
   // Gift Cards (Marketplace)
@@ -468,6 +474,7 @@ export const Routes = {
   // Depix (PIX on-ramp)
   DEPIX: '/depixScreen' as const,
   DEPIX_AMOUNT_ENTRY: '/depixAmountEntryScreen' as const,
+  DEPIX_KYC: '/depixKycScreen' as const,
   DEPIX_QR: '/depixQrScreen' as const,
 
   // Gift Cards (Marketplace)

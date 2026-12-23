@@ -455,6 +455,9 @@
   "receive": {
     "approved": true
   },
+  "receiveAddressLoadError": {
+    "approved": false
+  },
   "receiveAssetScreenCopyAddressButton": {
     "approved": true
   },
@@ -486,9 +489,6 @@
     "approved": true
   },
   "recipientGets": {
-    "approved": true
-  },
-  "redeposited": {
     "approved": true
   },
   "redepositing": {
@@ -887,9 +887,6 @@
   "depixListSubtitle": {
     "approved": true
   },
-  "depixNoDepositsYet": {
-    "approved": true
-  },
   "depixPixCodeCopied": {
     "approved": true
   },
@@ -1205,9 +1202,6 @@
   "lightningAmountYoullReceive": {
     "approved": true
   },
-  "lightningAddressChangeWarning": {
-    "approved": true
-  },
   "lightningAddressCopied": {
     "approved": true
   },
@@ -1320,12 +1314,6 @@
     "approved": true
   },
   "marketplaceTileDolphinCardSubtitle": {
-    "approved": true
-  },
-  "marketplaceTileGiftCardsSubtitle": {
-    "approved": true
-  },
-  "marketplaceTileGiftCardsTitle": {
     "approved": true
   },
   "marketplaceTileMoneyBadgerSubtitle": {
@@ -2285,15 +2273,6 @@
     "approved": false
   },
   "btcMapLoadingPrice": {
-    "approved": false
-  },
-  "btcMapLocationPermissionMessage": {
-    "approved": false
-  },
-  "btcMapLocationPermissionTitle": {
-    "approved": false
-  },
-  "btcMapMyLocation": {
     "approved": false
   },
   "btcMapNoComments": {

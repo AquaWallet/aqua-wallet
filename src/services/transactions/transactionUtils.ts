@@ -109,7 +109,7 @@ export const getTransactionTitle = (
     case TransactionType.PEG:
       return isPending ? t('swapping') : t('swapped');
     case TransactionType.REDEPOSIT:
-      return isPending ? t('redepositing') : t('redeposited');
+      return isPending ? t('redepositing') : t('transactionTypeRedeposit');
     default:
       return t('transactionTitleDefault');
   }

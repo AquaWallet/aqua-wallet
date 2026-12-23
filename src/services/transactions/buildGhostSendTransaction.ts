@@ -28,12 +28,12 @@ export interface BuildGhostSendParams {
   displayUnit: DisplayUnit;
   rate: ExchangeRateData | null;
   feeAmount?: number;
-  // Fee is denominated in the sent asset (SideSwap Taxi pays the fee in L-USDt),
-  // not L-BTC — format it against `asset` and skip the L-BTC fiat conversion.
-  feeInAsset?: boolean;
+  isTaxiFee?: boolean;
   feeFormatted?: string;
   feeAmountFiat?: string;
   fiatRateSnapshot?: FiatRateSnapshot;
+  /** The provider order behind the send, so the receipt can read its fees before GDK indexes it. */
+  orderId?: string;
 }
 
 export function buildGhostSendTransaction(params: BuildGhostSendParams): Transaction {
@@ -47,17 +47,18 @@ export function buildGhostSendTransaction(params: BuildGhostSendParams): Transac
     displayUnit,
     rate,
     feeAmount,
-    feeInAsset = false,
+    isTaxiFee = false,
     feeFormatted: feeFormattedOverride,
     feeAmountFiat: feeAmountFiatOverride,
     fiatRateSnapshot,
+    orderId,
   } = params;
 
   // Receipt has a snapshot → its currency; list ghost has none → live rate.
   const currency = fiatRateSnapshot?.currency ?? rate?.currency ?? CurrencyCode.USD;
 
   // What leaves the balance: the fee counts only when it is paid in the sent asset.
-  const feeFromSentAsset = feeInAsset || asset.isBtcLike();
+  const feeFromSentAsset = isTaxiFee || asset.isBtcLike();
   const outflow = feeFromSentAsset && feeAmount ? sentAmount + feeAmount : sentAmount;
 
   // A ghost SEND row is always an outflow — negate before formatting.
@@ -83,7 +84,7 @@ export function buildGhostSendTransaction(params: BuildGhostSendParams): Transac
   let feeFormatted = feeFormattedOverride;
   let feeAmountFiat = feeAmountFiatOverride;
   if (feeAmount && feeAmount > 0) {
-    const computed = formatTransactionFee(feeAmount, asset, feeInAsset, displayUnit, currency, {
+    const computed = formatTransactionFee(feeAmount, asset, isTaxiFee, displayUnit, currency, {
       kind: 'live',
       rate,
     });
@@ -120,8 +121,10 @@ export function buildGhostSendTransaction(params: BuildGhostSendParams): Transac
       recipientGetsDisplayUnit: displayUnit,
     }),
     feeAmount,
+    ...(isTaxiFee && { isTaxiFee }),
     feeFormatted,
     feeAmountFiat,
+    ...(orderId && { orderId }),
     fiatRateSnapshot,
   };
 }

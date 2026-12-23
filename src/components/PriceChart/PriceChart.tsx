@@ -1,12 +1,20 @@
 import React, { useMemo, useEffect, useRef } from 'react';
-import { View, useWindowDimensions, Animated, Easing } from 'react-native';
+import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Path, Defs, LinearGradient, Stop, Circle, Line, Rect } from 'react-native-svg';
 import { useIsScreenVisible } from '../../hooks';
 import { AquaPrimitiveColors } from '../../theme/colors';
+import { FORCE_LTR_VIEW_STYLE } from '../../theme/rtl';
 import { useAquaTheme } from '../../theme/theme';
 import { PRICE_REFRESH_INTERVAL_MS } from '../../services';
 import type { ChartDataItem } from '../../services/price/types';
-import { computeYRange, priceToY, snapIndex, yScaleFor } from './chartMath';
+import {
+  computeYRange,
+  pathPointIndices,
+  priceToY,
+  roundPathCoord,
+  snapIndex,
+  yScaleFor,
+} from './chartMath';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -103,6 +111,12 @@ const SKELETON_DATA: readonly ChartDataItem[] = Array.from(
 
 const MARKER_DOT_RADIUS = 5;
 
+// react-native-svg (Android) redraws a whole <Svg> into a fresh bitmap whenever any child
+// changes, so the parts that move at gesture or animation rate get their own layers and
+// leave the curve's bitmap alone. The dot layer is just big enough for the full pulse.
+const DOT_LAYER_HALF = PULSE_MAX_RADIUS + 1;
+const DOT_LAYER_SIZE = DOT_LAYER_HALF * 2;
+
 interface DashedLineProps {
   x1: number;
   y1: number;
@@ -174,22 +188,25 @@ const generatePath = (
   const scaleX = width / (points.length - 1 || 1);
   const scaleY = yScaleFor(height, minY, maxY);
 
+  const indices = pathPointIndices(points, startX, scaleX);
+
   let path = '';
   let prevX = 0;
   let prevY = 0;
-  points.forEach((point, index) => {
-    const x = startX + index * scaleX;
-    const y = priceToY(point.y, height, minY, scaleY);
+  for (let k = 0; k < indices.length; k++) {
+    const index = indices[k];
+    const x = roundPathCoord(startX + index * scaleX);
+    const y = roundPathCoord(priceToY(points[index].y, height, minY, scaleY));
 
-    if (index === 0) {
+    if (k === 0) {
       path += `M ${x} ${y}`;
     } else {
-      const cpX = (prevX + x) / 2;
+      const cpX = roundPathCoord((prevX + x) / 2);
       path += ` Q ${cpX} ${prevY}, ${x} ${y}`;
     }
     prevX = x;
     prevY = y;
-  });
+  }
 
   return path;
 };
@@ -452,8 +469,20 @@ export const AquaBtcPriceChart: React.FC<AquaBtcPriceChartProps> = ({
     };
   }, [showPulse, isScreenVisible, lastRefreshAt, refreshIntervalMs, pulseRadius, pulseOpacity]);
 
+  const showLastPrice = showLastPriceLine && !isSkeleton;
+  const showFutureCrosshair =
+    !!futureCrosshair && !crosshairGeom && !rangeGeom && !isSkeleton && hasRenderableData;
+  const hasOverlay = !!rangeGeom || !!crosshairGeom || showFutureCrosshair;
+  // `hasRenderableData` matters when the caller pans fully past its data (data=undefined,
+  // isSkeleton false): the fallback skeleton series collapses to a 0px-wide area, but its
+  // dot would still show at the chart edge.
+  const showDot =
+    !isSkeleton && hasRenderableData && lastPointOnScreen && !crosshairGeom && !rangeGeom;
+
+  // The dot layer is placed with `left` at the curve's x. Under an RTL root React Native swaps
+  // `left` to the right edge while the Svg curve never mirrors, so the dot would leave the curve.
   return (
-    <View style={{ height, overflow: 'visible' }}>
+    <View style={[FORCE_LTR_VIEW_STYLE, { height, overflow: 'visible' }]}>
       <Svg width={chartWidth} height={height} style={{ overflow: 'visible' }}>
         <Defs>
           <LinearGradient id="gradient" x1={0} x2={0} {...fillGeometry}>
@@ -524,9 +553,10 @@ export const AquaBtcPriceChart: React.FC<AquaBtcPriceChartProps> = ({
 
         <Path d={linePath} stroke={lineColor} strokeWidth={2} fill="none" strokeLinecap="round" />
 
-        {/* `lastPriceY` tracks the absolute global last price; without it the line
-            follows the visible slice's last point and slides while panning. */}
-        {showLastPriceLine && !isSkeleton && (
+        {/* In the base layer, not the overlay: it moves only with the Y range or the data,
+            which redraw this layer anyway. `lastPriceY` tracks the absolute global last
+            price; without it the line follows the visible slice's last point while panning. */}
+        {showLastPrice && (
           <DashedLine
             x1={0}
             y1={lastPriceY ?? lastPoint.y}
@@ -537,75 +567,102 @@ export const AquaBtcPriceChart: React.FC<AquaBtcPriceChartProps> = ({
             opacity={0.8}
           />
         )}
-
-        {rangeGeom && (
-          <>
-            <Rect
-              x={Math.min(rangeGeom.aX, rangeGeom.bX)}
-              y={0}
-              width={Math.abs(rangeGeom.bX - rangeGeom.aX)}
-              height={height}
-              fill={resolvedRangeColor}
-              fillOpacity={0.1}
-            />
-            <DashedLine
-              x1={rangeGeom.aX}
-              y1={0}
-              x2={rangeGeom.aX}
-              y2={height}
-              color={resolvedRangeColor}
-              opacity={0.8}
-            />
-            <DashedLine
-              x1={rangeGeom.bX}
-              y1={0}
-              x2={rangeGeom.bX}
-              y2={height}
-              color={resolvedRangeColor}
-              opacity={0.8}
-            />
-            <MarkerDot x={rangeGeom.aX} y={rangeGeom.aY} color={resolvedRangeColor} />
-            <MarkerDot x={rangeGeom.bX} y={rangeGeom.bY} color={resolvedRangeColor} />
-          </>
-        )}
-
-        {crosshairGeom && (
-          <CrosshairMarks
-            x={crosshairGeom.x}
-            y={crosshairGeom.y}
-            height={height}
-            horizontalTo={effectiveWidth}
-            color={resolvedCrosshairColor}
-          />
-        )}
-
-        {/* The future-zone horizontal line's height IS the price the caller reads out. */}
-        {futureCrosshair && !crosshairGeom && !rangeGeom && !isSkeleton && hasRenderableData && (
-          <CrosshairMarks
-            x={futureCrosshair.x}
-            y={futureCrosshair.y}
-            height={height}
-            horizontalTo={futureCrosshair.x}
-            color={resolvedCrosshairColor}
-          />
-        )}
-
-        {showPulse && (
-          <AnimatedCircle
-            cx={lastPoint.x}
-            cy={lastPoint.y}
-            r={pulseRadius}
-            fill={outerDotColor}
-            opacity={pulseOpacity}
-          />
-        )}
-        {/* `hasRenderableData` matters when the caller pans fully past its data
-            (data=undefined, isSkeleton false): the fallback skeleton series collapses
-            to a 0px-wide area, but its dot would still show at the chart edge. */}
-        {!isSkeleton && hasRenderableData && lastPointOnScreen && !crosshairGeom && !rangeGeom && (
-          <Circle cx={lastPoint.x} cy={lastPoint.y} r={3} fill={AquaPrimitiveColors.aquaBlue300} />
-        )}
       </Svg>
+
+      {hasOverlay && (
+        <Svg width={chartWidth} height={height} style={styles.layer} pointerEvents="none">
+          {rangeGeom && (
+            <>
+              <Rect
+                x={Math.min(rangeGeom.aX, rangeGeom.bX)}
+                y={0}
+                width={Math.abs(rangeGeom.bX - rangeGeom.aX)}
+                height={height}
+                fill={resolvedRangeColor}
+                fillOpacity={0.1}
+              />
+              <DashedLine
+                x1={rangeGeom.aX}
+                y1={0}
+                x2={rangeGeom.aX}
+                y2={height}
+                color={resolvedRangeColor}
+                opacity={0.8}
+              />
+              <DashedLine
+                x1={rangeGeom.bX}
+                y1={0}
+                x2={rangeGeom.bX}
+                y2={height}
+                color={resolvedRangeColor}
+                opacity={0.8}
+              />
+              <MarkerDot x={rangeGeom.aX} y={rangeGeom.aY} color={resolvedRangeColor} />
+              <MarkerDot x={rangeGeom.bX} y={rangeGeom.bY} color={resolvedRangeColor} />
+            </>
+          )}
+
+          {crosshairGeom && (
+            <CrosshairMarks
+              x={crosshairGeom.x}
+              y={crosshairGeom.y}
+              height={height}
+              horizontalTo={effectiveWidth}
+              color={resolvedCrosshairColor}
+            />
+          )}
+
+          {/* The future-zone horizontal line's height IS the price the caller reads out. */}
+          {showFutureCrosshair && futureCrosshair && (
+            <CrosshairMarks
+              x={futureCrosshair.x}
+              y={futureCrosshair.y}
+              height={height}
+              horizontalTo={futureCrosshair.x}
+              color={resolvedCrosshairColor}
+            />
+          )}
+        </Svg>
+      )}
+
+      {(showPulse || showDot) && (
+        <Svg
+          width={DOT_LAYER_SIZE}
+          height={DOT_LAYER_SIZE}
+          style={[
+            styles.layer,
+            { left: lastPoint.x - DOT_LAYER_HALF, top: lastPoint.y - DOT_LAYER_HALF },
+          ]}
+          pointerEvents="none"
+        >
+          {showPulse && (
+            <AnimatedCircle
+              cx={DOT_LAYER_HALF}
+              cy={DOT_LAYER_HALF}
+              r={pulseRadius}
+              fill={outerDotColor}
+              opacity={pulseOpacity}
+            />
+          )}
+          {showDot && (
+            <Circle
+              cx={DOT_LAYER_HALF}
+              cy={DOT_LAYER_HALF}
+              r={3}
+              fill={AquaPrimitiveColors.aquaBlue300}
+            />
+          )}
+        </Svg>
+      )}
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  layer: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    overflow: 'visible',
+  },
+});

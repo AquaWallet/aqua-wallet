@@ -4,9 +4,11 @@
  */
 export * from './useClipboard';
 export * from './useCountdown';
+export * from './useDebouncedTimer';
 export * from './useBlockBackButton';
 export * from './useBlockNavigation';
 export * from './useAfterTransitionOut';
+export * from './useAfterHidden';
 export * from './useBackToPreviousStep';
 export * from './useDismissKeyboardOnAppActive';
 export * from './useLaunchUrl';
@@ -16,5 +18,5 @@ export * from './useRetryableLoad';
 export * from './useSheetDragDismiss';
 export * from './useSheetPresentation';
 export * from './useLatestRef';
-export * from './useNavigationBarColor';
+export * from './useNavigationBarIconStyle';
 export * from './useIsScreenVisible';

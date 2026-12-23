@@ -1,22 +1,17 @@
 import * as bitcoin from 'bitcoinjs-lib';
 import * as liquid from 'liquidjs-lib';
-import { BLOCKSTREAM_INFO_BASE_URL } from '../../../config/urls';
+import { esploraClient, type EsploraChain, type EsploraTx } from '../../esplora/EsploraClient';
 import type { LnSwapNetwork } from './NativeBoltzUniffi';
 
-// Fail-open and on the path of every claim, including the fresh one the user is waiting on, so a
-// hung explorer must not hold the claim long. A normal answer takes about a second.
+// On the path of every claim the user waits on and of refunds, so a hung explorer must not hold
+// them long. A normal answer takes about a second.
 const ESPLORA_TIMEOUT_MS = 5_000;
 
+/** `confirmed` is false while the spend is only in the mempool, where it can still be dropped. */
 export type LnSwapLockupSpend =
   | { kind: 'unspent' }
-  | { kind: 'claimed'; txid: string }
-  | { kind: 'refunded'; txid: string };
-
-interface EsploraTx {
-  txid: string;
-  vin: { witness?: string[]; prevout?: { scriptpubkey?: string } | null }[];
-  vout: { scriptpubkey?: string }[];
-}
+  | { kind: 'claimed'; txid: string; confirmed: boolean }
+  | { kind: 'refunded'; txid: string; confirmed: boolean };
 
 /**
  * Whether a reverse swap lockup is still on chain, and who took it if not.
@@ -31,57 +26,91 @@ export async function findLnSwapLockupSpend(
   hashlock: string,
   network: LnSwapNetwork,
 ): Promise<LnSwapLockupSpend> {
-  const isTestnet = network === 'LiquidTestnet';
-  const script = liquid.address
-    .toOutputScript(lockupAddress, isTestnet ? liquid.networks.testnet : liquid.networks.liquid)
-    .toString('hex');
-  const txs = await fetchScriptTxs(script, isTestnet);
+  // An empty or stale answer reads as unspent, which only lets the claim go ahead.
+  const spends = await finalLockupSpends(lockupAddress, network);
+  if (spends.length === 0) return { kind: 'unspent' };
+
+  const claim = spends.find(
+    ({ witness }) => isKeyPathSpend(witness) || revealsPreimage(witness, hashlock),
+  );
+  const { txid, confirmed } = claim ?? spends[0];
+  return { kind: claim ? 'claimed' : 'refunded', txid, confirmed };
+}
+
+/**
+ * Hands a swap transaction to the public explorers, a path that does not depend on the swap
+ * provider relaying it. Throws EsploraBroadcastRejectedError when the node itself refuses it.
+ */
+export async function broadcastLnSwapTx(rawHex: string, network: LnSwapNetwork): Promise<string> {
+  return esploraClient.broadcast(esploraChain(network), rawHex, ESPLORA_TIMEOUT_MS);
+}
+
+function esploraChain(network: LnSwapNetwork): EsploraChain {
+  return network === 'LiquidTestnet' ? 'liquidtestnet' : 'liquid';
+}
+
+export async function isSubmarineLockupClaimed(
+  lockupAddress: string,
+  hashlock: string,
+  network: LnSwapNetwork,
+): Promise<boolean> {
+  const spends = await finalLockupSpends(lockupAddress, network);
+  return spends.some(({ witness }) => revealsPreimage(witness, hashlock));
+}
+
+export async function hasLnSwapLockupHistory(
+  lockupAddress: string,
+  network: LnSwapNetwork,
+): Promise<boolean> {
+  // An empty answer writes the swap off for good, so it has to come from the usual host.
+  const { txs } = await lockupHistory(lockupAddress, network, false);
+  return txs.length > 0;
+}
+
+async function finalLockupSpends(
+  lockupAddress: string,
+  network: LnSwapNetwork,
+): Promise<{ txid: string; witness: string[]; confirmed: boolean }[]> {
+  const { script, txs } = await lockupHistory(lockupAddress, network, true);
 
   const fundings = txs.flatMap(tx => tx.vout.filter(out => out.scriptpubkey === script));
   const spends = txs.flatMap(tx =>
     tx.vin
       .filter(input => input.prevout?.scriptpubkey === script)
-      .map(input => ({ txid: tx.txid, witness: input.witness ?? [] })),
+      .map(input => ({
+        txid: tx.txid,
+        witness: input.witness ?? [],
+        confirmed: tx.status?.confirmed === true,
+      })),
   );
-  if (spends.length === 0 || spends.length < fundings.length) {
-    return { kind: 'unspent' };
-  }
-
-  const claim = spends.find(spend => isClaimWitness(spend.witness, hashlock));
-  return claim ? { kind: 'claimed', txid: claim.txid } : { kind: 'refunded', txid: spends[0].txid };
+  return spends.length < fundings.length ? [] : spends;
 }
 
-function isClaimWitness(witness: string[], hashlock: string): boolean {
+async function lockupHistory(
+  lockupAddress: string,
+  network: LnSwapNetwork,
+  fallback: boolean,
+): Promise<{ script: string; txs: EsploraTx[] }> {
+  const isTestnet = network === 'LiquidTestnet';
+  const script = liquid.address
+    .toOutputScript(lockupAddress, isTestnet ? liquid.networks.testnet : liquid.networks.liquid)
+    .toString('hex');
+  const txs = await esploraClient.scriptHashTxs(esploraChain(network), script, {
+    timeoutMs: ESPLORA_TIMEOUT_MS,
+    fallback,
+  });
+  return { script, txs };
+}
+
+function isKeyPathSpend(witness: string[]): boolean {
   const hasAnnex = witness.length > 1 && witness[witness.length - 1].startsWith('50');
-  const stack = hasAnnex ? witness.slice(0, -1) : witness;
-  if (stack.length === 1) return true;
-  return stack.some(
+  return witness.length === (hasAnnex ? 2 : 1);
+}
+
+function revealsPreimage(witness: string[], hashlock: string): boolean {
+  return witness.some(
     item =>
       item.length === 64 &&
       Buffer.from(bitcoin.crypto.hash160(Buffer.from(item, 'hex'))).toString('hex') === hashlock,
   );
-}
-
-async function fetchScriptTxs(script: string, isTestnet: boolean): Promise<EsploraTx[]> {
-  // Esplora keys scripts by the plain SHA-256, not Electrum's byte-reversed form.
-  const scriptHash = liquid.crypto.sha256(Buffer.from(script, 'hex')).toString('hex');
-  const url = `${BLOCKSTREAM_INFO_BASE_URL}/${
-    isTestnet ? 'liquidtestnet' : 'liquid'
-  }/api/scripthash/${scriptHash}/txs`;
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), ESPLORA_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`Esplora returned HTTP ${response.status} for the lockup script`);
-    }
-    const body: unknown = await response.json();
-    if (!Array.isArray(body)) {
-      throw new Error('Esplora returned an unexpected response for the lockup script');
-    }
-    return body as EsploraTx[];
-  } finally {
-    clearTimeout(timeoutId);
-  }
 }

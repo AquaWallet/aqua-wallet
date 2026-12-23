@@ -5,8 +5,9 @@ import { chip, dummyChipKey, isZeroed, liquidChip } from './chip.helper';
 import { SweepKeyProvider, useSweepKey } from '../../src/contexts';
 import { Routes } from '../../src/navigation/types';
 import { PokerchipBalanceScreen } from '../../src/screens/pokerchip/PokerchipBalanceScreen';
+import { EsploraUnavailableError } from '../../src/services/esplora/esploraErrors';
 import { chipService, type ChipBalance } from '../../src/services/pokerchip/ChipService';
-import { ChipExplorerUnavailableError } from '../../src/services/pokerchip/chipErrors';
+
 import type { ChipSweepBlocker } from '../../src/services/pokerchip/chipSweepReadiness';
 import { lbtcAsset } from '../utils/mocks.helper';
 
@@ -135,6 +136,7 @@ jest.mock('../../src/components/Icon/AquaAssetIcon', () => ({ AquaAssetIcon: () 
 jest.mock('../../src/assets/pokerchip.svg', () => () => null);
 jest.mock('../../src/hooks', () => ({ useLaunchUrl: () => jest.fn() }));
 jest.mock('../../src/services', () => ({
+  useApp: () => ({ currentWallet: { id: 'wallet' } }),
   useErrorMessage: () => ({
     formatError: () => 'error',
     formatErrorDetail: () => undefined,
@@ -167,6 +169,9 @@ jest.mock('../../src/services/pokerchip', () => ({
 }));
 jest.mock('../../src/services/pokerchip/ChipService', () => ({
   chipService: { readChip: jest.fn() },
+}));
+jest.mock('../../src/services/settings/hooks', () => ({
+  useWalletSettings: () => ({ blockExplorer: 'mempool' }),
 }));
 jest.mock('../../src/theme/theme', () => ({
   useAquaTheme: () => ({
@@ -417,7 +422,7 @@ describe('PokerchipBalanceScreen back from a sweep', () => {
   it('leaves the error with its Try Again, and no sweep, when the explorer is down', async () => {
     const screen = await openBalance();
     await openSweep(screen);
-    mockReadChip.mockRejectedValueOnce(new ChipExplorerUnavailableError('Network request failed'));
+    mockReadChip.mockRejectedValueOnce(new EsploraUnavailableError('Network request failed'));
 
     await focus();
 
@@ -465,7 +470,7 @@ describe('PokerchipBalanceScreen with a key it will not sweep', () => {
     ['the chip reads empty', () => mockReadChip.mockResolvedValueOnce(chip(0))],
     [
       'the explorer cannot be reached',
-      () => mockReadChip.mockRejectedValueOnce(new ChipExplorerUnavailableError('HTTP 502')),
+      () => mockReadChip.mockRejectedValueOnce(new EsploraUnavailableError('HTTP 502')),
     ],
     [
       'the wallet can no longer pay the fee',

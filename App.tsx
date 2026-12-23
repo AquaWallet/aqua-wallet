@@ -10,20 +10,14 @@ import './src/plugins/registry';
 
 import React, { useEffect } from 'react';
 
-import { StatusBar, Platform, Modal } from 'react-native';
+import { StatusBar, Modal } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import RNBootSplash from 'react-native-bootsplash';
-import SystemNavigationBar from 'react-native-system-navigation-bar';
 import { AquaThemeProvider, AquaToastProvider, useAquaTheme, useAquaToast } from './src';
 import { RootNavigator } from './src/navigation';
-import { AquaPrimitiveColors } from './src/theme/colors';
-import {
-  AppLockProvider,
-  ModalProvider,
-  ScanResultProvider,
-  SweepKeyProvider,
-} from './src/contexts';
+import { AppLockProvider, ScanResultProvider, SweepKeyProvider } from './src/contexts';
+import { AppSheetProvider } from './src/contexts/appSheets/AppSheetProvider';
 import { I18nSync } from './src/i18n/I18nSync';
 import { logger } from './src/utils/logger';
 import { FlagPngCapturer } from './src/components/CountryFlag';
@@ -69,18 +63,9 @@ const AppContent: React.FC = () => {
     }
   }, [savedThemeMode, savedThemeSkin, walletId, setThemeMode, setThemeSkin]);
 
-  // Match the splash screen: light status bar icons over its blue, and the navigation bar in
-  // the same blue. The window is edge-to-edge, so the bar backgrounds are the screens' own.
+  // Match the splash screen: light status bar icons over its blue.
   useEffect(() => {
     StatusBar.setBarStyle('light-content');
-
-    // Set Android navigation bar to aqua blue
-    if (Platform.OS === 'android') {
-      SystemNavigationBar.setBarColor(AquaPrimitiveColors.aquaBlue300, {
-        bar: 'navigation',
-        style: 'light',
-      });
-    }
   }, []);
 
   // Listen for incoming deep links (bitcoin:, lightning:, liquidnetwork:, aqua://)
@@ -150,16 +135,17 @@ const App: React.FC = () => {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AquaThemeProvider themeMode="system" themeSkin="default">
         <AquaToastProvider>
-          <ModalProvider>
-            <ScanResultProvider>
-              <AppLockProvider>
+          {/* Outside AppSheetProvider, which holds its sheets while the app is locked. */}
+          <AppLockProvider>
+            <AppSheetProvider>
+              <ScanResultProvider>
                 <SweepKeyProvider>
                   <I18nSync />
                   <AppContent />
                 </SweepKeyProvider>
-              </AppLockProvider>
-            </ScanResultProvider>
-          </ModalProvider>
+              </ScanResultProvider>
+            </AppSheetProvider>
+          </AppLockProvider>
         </AquaToastProvider>
       </AquaThemeProvider>
     </GestureHandlerRootView>

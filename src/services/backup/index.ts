@@ -7,4 +7,5 @@ export {
 } from './backupQuiz';
 export type { QuizQuestion, QuizChallenge } from './backupQuiz';
 export { backupReminderService } from './BackupReminderService';
+export { getBackupReminderCountdown } from './backupReminder';
 export * from './hooks';

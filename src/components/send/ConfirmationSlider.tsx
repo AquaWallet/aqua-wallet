@@ -13,8 +13,15 @@ import { useAquaTheme } from '../../theme/theme';
 import { AquaText } from '../Text/AquaText';
 import { WaveLoading, useWaveLoading } from '../Animated/WaveLoading';
 
-const SLIDER_TRIGGER_THRESHOLD = 0.75;
-const SLIDER_DRAG_GAIN = 2.5;
+const SLIDER_CONFIRM_THRESHOLD = 0.9;
+const SLIDER_FLICK_THRESHOLD = 0.75;
+// PanResponder's vx, in points per millisecond.
+const SLIDER_FLICK_VELOCITY = 0.5;
+// PanResponder keeps the last move's vx while the finger rests, and iOS sends no moves then, so a
+// release this long after the last move is not a flick.
+const SLIDER_FLICK_MAX_PAUSE_MS = 100;
+const SLIDER_SPRING_BACK = { stiffness: 500, damping: 30 };
+const SLIDER_TOUCH_SLOP = 16;
 const SLIDER_ANIMATION_DURATION = 600;
 export const SLIDER_DEFAULT_THUMB_SIZE = 56;
 const SLIDER_DEFAULT_THUMB_WIDTH = 72;
@@ -61,34 +68,48 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProps> = ({
   const onConfirmRef = useRef(onConfirm);
   onConfirmRef.current = onConfirm;
 
+  const lastMoveAtRef = useRef(0);
+
+  const springToStart = useCallback(() => {
+    Animated.spring(position, {
+      toValue: 0,
+      ...SLIDER_SPRING_BACK,
+      useNativeDriver: false,
+    }).start();
+    setCurrentPosition(0);
+  }, [position]);
+
   useEffect(() => {
     if (sliderState === 'initial') {
-      Animated.spring(position, {
-        toValue: 0,
-        useNativeDriver: false,
-      }).start();
-      setCurrentPosition(0);
+      springToStart();
     }
-  }, [sliderState, position]);
+  }, [sliderState, springToStart]);
 
-  const thumbPositionFor = (gestureState: PanResponderGestureState) =>
-    Math.max(0, Math.min(gestureState.dx * SLIDER_DRAG_GAIN, maxSlidePosition));
+  const thumbPositionFor = (dx: number) => Math.max(0, Math.min(dx, maxSlidePosition));
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => enabledRef.current,
       onMoveShouldSetPanResponder: () => enabledRef.current,
       onPanResponderGrant: () => {},
-      onPanResponderMove: (_, gestureState: PanResponderGestureState) => {
-        const newPosition = thumbPositionFor(gestureState);
+      onPanResponderMove: (event, gestureState: PanResponderGestureState) => {
+        lastMoveAtRef.current = event.nativeEvent.timestamp;
+        const newPosition = thumbPositionFor(gestureState.dx);
         position.setValue(newPosition);
         setCurrentPosition(newPosition);
       },
-      onPanResponderRelease: (_, gestureState: PanResponderGestureState) => {
-        const triggerThreshold = maxSlidePosition * SLIDER_TRIGGER_THRESHOLD;
-        const finalPosition = thumbPositionFor(gestureState);
+      onPanResponderRelease: (event, gestureState: PanResponderGestureState) => {
+        // Moves arrive coalesced, so on a fast flick the last one can trail the lift-off point.
+        const releaseDx = event.nativeEvent.pageX - gestureState.x0;
+        const progress = thumbPositionFor(releaseDx) / maxSlidePosition;
+        const isMovingAtRelease =
+          event.nativeEvent.timestamp - lastMoveAtRef.current <= SLIDER_FLICK_MAX_PAUSE_MS;
+        const isFlick =
+          progress > SLIDER_FLICK_THRESHOLD &&
+          isMovingAtRelease &&
+          gestureState.vx >= SLIDER_FLICK_VELOCITY;
 
-        if (finalPosition > triggerThreshold) {
+        if (progress >= SLIDER_CONFIRM_THRESHOLD || isFlick) {
           Animated.timing(position, {
             toValue: maxSlidePosition,
             duration: SLIDER_ANIMATION_DURATION,
@@ -98,13 +119,10 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProps> = ({
           });
           setCurrentPosition(maxSlidePosition);
         } else {
-          Animated.spring(position, {
-            toValue: 0,
-            useNativeDriver: false,
-          }).start();
-          setCurrentPosition(0);
+          springToStart();
         }
       },
+      onPanResponderTerminate: springToStart,
     }),
   ).current;
 
@@ -212,7 +230,7 @@ export const ConfirmationSlider: React.FC<ConfirmationSliderProps> = ({
               style={[
                 styles.touchTarget,
                 {
-                  width: thumbWidth,
+                  width: thumbWidth + 2 * SLIDER_TOUCH_SLOP,
                   height: thumbHeight,
                   transform: [{ translateX: position }],
                 },
@@ -270,7 +288,7 @@ const styles = StyleSheet.create({
   },
   touchTarget: {
     position: 'absolute',
-    left: 0,
+    left: -SLIDER_TOUCH_SLOP,
     top: 0,
   },
 });

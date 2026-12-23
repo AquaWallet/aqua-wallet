@@ -71,11 +71,10 @@ describe('mapPreferences', () => {
       'app:directPegInEnabled': 'true',
       'app:autoLockDuration': '300',
     });
-    // L-USDt was off in Flutter; aqua-neo cannot hide it, so it gets a visible slot after the others.
     expect(assetPreferencesOf(plan.writes)).toEqual({
       lbtc: { order: 1 },
       mexas: { order: 2 },
-      'usdt-liquid': { order: 3 },
+      'usdt-liquid': { order: -4 },
       depix: { order: -5 },
       eurx: { order: -6 },
     });
@@ -94,7 +93,7 @@ describe('mapPreferences', () => {
       unknown: 0,
       invalid: 0,
     });
-    expect(plan.warnings).toEqual(['assetAlwaysVisible:usdt-liquid']);
+    expect(plan.warnings).toEqual([]);
   });
 
   it.each<[Record<string, FlutterPrefEntry>, string | undefined]>([
@@ -227,7 +226,7 @@ describe('mapPreferences', () => {
       depix: { order: 1 },
       lbtc: { order: 2 },
     });
-    expect(fallback.warnings).toEqual(['assetUnknown:ffff', 'assetAlwaysVisible:usdt-liquid']);
+    expect(fallback.warnings).toEqual(['assetUnknown:ffff']);
 
     // Flutter reseeds its defaults from an empty list, which are aqua-neo's defaults too; the
     // copy does not stand in for it.

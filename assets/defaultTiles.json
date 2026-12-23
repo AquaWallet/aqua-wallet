@@ -1,0 +1,722 @@
+{
+  "base": [
+    {
+      "key": "btc_map",
+      "state": "active",
+      "title": "",
+      "description": "",
+      "translations": {},
+      "icon": "",
+      "action": {
+        "type": "native",
+        "url": ""
+      },
+      "color": null
+    },
+    {
+      "key": "swaps",
+      "state": "active",
+      "title": "Swaps",
+      "description": "Swap Bitcoin and Liquid Assets",
+      "translations": {},
+      "icon": "swap",
+      "action": {
+        "type": "native",
+        "url": ""
+      },
+      "color": null
+    },
+    {
+      "key": "buy_bitcoin",
+      "state": "coming_soon",
+      "title": "Buy & Sell",
+      "description": "Buy and Sell Bitcoin and Liquid Assets",
+      "translations": {},
+      "icon": "bitcoinGeneric",
+      "action": {
+        "type": "native",
+        "url": ""
+      },
+      "color": null
+    },
+    {
+      "key": "gift_cards_bitgifted",
+      "state": "coming_soon",
+      "title": "BitGifted",
+      "description": "",
+      "translations": {},
+      "icon": "",
+      "action": {
+        "type": "native",
+        "url": ""
+      },
+      "color": null
+    },
+    {
+      "key": "communications",
+      "state": "coming_soon",
+      "title": "Comms",
+      "description": "Buy eSIMs and get SMS codes",
+      "translations": {},
+      "icon": "link",
+      "action": {
+        "type": "native",
+        "url": ""
+      },
+      "color": null
+    },
+    {
+      "key": "stocks",
+      "state": "coming_soon",
+      "title": "Stocks",
+      "description": "Buy and sell",
+      "translations": {},
+      "icon": "trendingUp",
+      "action": {
+        "type": "native",
+        "url": ""
+      },
+      "color": null
+    }
+  ],
+  "regions": {
+    "TZ": [
+      {
+        "key": "chapsmart",
+        "state": "active",
+        "title": "ChapSmart",
+        "description": "Pay with Bitcoin across Africa",
+        "translations": {},
+        "icon": "chapSmartBrandLogo",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "stocks",
+        "state": "coming_soon",
+        "title": "Stocks",
+        "description": "Buy and sell",
+        "translations": {},
+        "icon": "trendingUp",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ],
+    "ZA": [
+      {
+        "key": "moneybadger",
+        "state": "active",
+        "title": "MoneyBadger",
+        "description": "Pay with Bitcoin across South Africa",
+        "translations": {},
+        "icon": "moneyBadgerBrandLogo",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "stocks",
+        "state": "coming_soon",
+        "title": "Stocks",
+        "description": "Buy and sell",
+        "translations": {},
+        "icon": "trendingUp",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ],
+    "JP": [
+      {
+        "key": "gift_cards_usebitcoin",
+        "state": "active",
+        "title": "UseBitcoin",
+        "description": "Buy gift cards with Bitcoin",
+        "translations": {},
+        "icon": "useBitcoinBrandLogo",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "stocks",
+        "state": "coming_soon",
+        "title": "Stocks",
+        "description": "Buy and sell",
+        "translations": {},
+        "icon": "trendingUp",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ],
+    "BR": [
+      {
+        "key": "top_up_depix",
+        "state": "coming_soon",
+        "title": "Top Up DePix",
+        "description": "Deposit BRL via PIX and receive DePix",
+        "translations": {},
+        "icon": "depixBrandLogo",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ],
+    "AQ": [
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "dolphin_card",
+        "state": "coming_soon",
+        "title": "Dolphin Card",
+        "description": "Your Bitcoin debit card",
+        "translations": {},
+        "icon": "card",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "stocks",
+        "state": "coming_soon",
+        "title": "Stocks",
+        "description": "Buy and sell",
+        "translations": {},
+        "icon": "trendingUp",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ],
+    "XL": [
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "stocks",
+        "state": "coming_soon",
+        "title": "Stocks",
+        "description": "Buy and sell",
+        "translations": {},
+        "icon": "trendingUp",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "dolphin_card",
+        "state": "coming_soon",
+        "title": "Dolphin Card",
+        "description": "Your Bitcoin debit card",
+        "translations": {},
+        "icon": "card",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ],
+    "XM": [
+      {
+        "key": "btc_map",
+        "state": "active",
+        "title": "",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "swaps",
+        "state": "active",
+        "title": "Swaps",
+        "description": "Swap Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "swap",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "buy_bitcoin",
+        "state": "coming_soon",
+        "title": "Buy & Sell",
+        "description": "Buy and Sell Bitcoin and Liquid Assets",
+        "translations": {},
+        "icon": "bitcoinGeneric",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "gift_cards_bitgifted",
+        "state": "coming_soon",
+        "title": "BitGifted",
+        "description": "",
+        "translations": {},
+        "icon": "",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "communications",
+        "state": "coming_soon",
+        "title": "Comms",
+        "description": "Buy eSIMs and get SMS codes",
+        "translations": {},
+        "icon": "link",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "stocks",
+        "state": "coming_soon",
+        "title": "Stocks",
+        "description": "Buy and sell",
+        "translations": {},
+        "icon": "trendingUp",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      },
+      {
+        "key": "dolphin_card",
+        "state": "coming_soon",
+        "title": "Dolphin Card",
+        "description": "Your Bitcoin debit card",
+        "translations": {},
+        "icon": "card",
+        "action": {
+          "type": "native",
+          "url": ""
+        },
+        "color": null
+      }
+    ]
+  }
+}

@@ -28,7 +28,7 @@ import {
 import { useAquaTheme } from '../../theme/theme';
 import { spacing } from '../../theme/spacing';
 import { useMarketplaceTileRegistry, TileConfig } from './marketplaceTileRegistry';
-import { selectVisibleTiles } from './marketplaceTileVisibility';
+import { resolveMarketplaceTile } from './marketplaceTileResolver';
 import { pluginRegistry } from '../../plugins';
 
 const MAX_FEATURED_TILES = 4;
@@ -40,24 +40,27 @@ export const MarketplaceTab: React.FC = () => {
   const navigation = useAppNavigation();
   const { currentWallet } = useApp();
   const { region } = useWalletSettings(currentWallet?.id ?? '');
-  const { tiles, isLoading, error, retry } = useMarketplaceTiles();
+  const { tiles, isLoading, error, retry } = useMarketplaceTiles(region);
   const { flags } = useFeatureFlags();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navBarContentInset = useNavBarContentInset();
   const registry = useMarketplaceTileRegistry();
   const handleBtcMap = () => navigation.navigate(Routes.BTC_MAP);
 
-  // `btc_map` now only gates the header icon; it is not rendered as a grid tile
-  const isBtcMapActive = tiles.some(tile => tile.name === 'btc_map' && tile.is_active);
+  // `btc_map` only gates the header icon: the registry has no entry for it, so it is no grid tile.
+  const isBtcMapActive = tiles.some(tile => tile.key === 'btc_map' && tile.state === 'active');
 
   const mockTiles = flags[FeatureFlagKeys.mockMarketplaceTiles] ?? false;
   const activeTileConfigs: TileConfig[] = mockTiles
-    ? (Object.values(registry).flat().filter(Boolean) as TileConfig[])
-    : selectVisibleTiles(tiles, region).flatMap(({ name, comingSoon }) =>
-        (registry[name] ?? []).map(config =>
-          comingSoon ? { ...config, isComingSoon: true } : config,
-        ),
-      );
+    ? Object.values(registry).filter(config => config !== undefined)
+    : tiles
+        .map(tile =>
+          resolveMarketplaceTile(tile, registry[tile.key], {
+            language: i18n.language,
+            openUrl: (url, title) => navigation.navigate(Routes.WEBVIEW, { url, title }),
+          }),
+        )
+        .filter(config => config !== null);
 
   const pluginTileConfigs: TileConfig[] = pluginRegistry
     .getMarketplaceTiles()

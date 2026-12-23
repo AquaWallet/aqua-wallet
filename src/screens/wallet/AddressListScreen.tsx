@@ -18,8 +18,8 @@ import {
   AquaRefreshFlatList,
   AquaSearchField,
   AquaIcon,
-  AquaSegmentedControl,
-  type AquaSegmentedControlOption,
+  AquaTabGroup,
+  type AquaTabGroupOption,
   AquaSkeleton,
   AquaText,
   AquaTopAppBar,
@@ -182,7 +182,7 @@ export const AddressListScreen: React.FC = () => {
     ),
   );
 
-  const tabOptions: AquaSegmentedControlOption<AddressUsageTab>[] = [
+  const tabOptions: AquaTabGroupOption<AddressUsageTab>[] = [
     { value: 'used', label: t('used') },
     { value: 'unused', label: t('unused') },
   ];
@@ -333,7 +333,7 @@ export const AddressListScreen: React.FC = () => {
       />
 
       <View style={styles.content}>
-        <AquaSegmentedControl
+        <AquaTabGroup
           options={tabOptions}
           selected={activeTab}
           onChange={handleTabChange}

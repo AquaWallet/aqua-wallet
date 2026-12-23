@@ -15,6 +15,8 @@ import {
   AppSettingKeys,
   useTranslation,
   isAssetEnabled,
+  compareAssetOrder,
+  decodeAssetOrder,
   type Asset,
   type AssetPreferences,
 } from '../../services';
@@ -23,12 +25,6 @@ import { logger } from '../../utils/logger';
 
 const LOG_TAG = 'ManageAssetsScreen';
 const ITEM_HEIGHT = 73; // 72px row content (40px icon + 16px ×2 padding) + 1px gap below
-
-const decodeAssetOrder = (pref: { order: number } | undefined, fallback: number): number => {
-  if (!pref || pref.order === -1) return fallback;
-  if (pref.order < -1) return Math.abs(pref.order) - 1;
-  return pref.order;
-};
 
 interface DraggableAssetItemProps {
   asset: Asset;
@@ -68,19 +64,14 @@ export const ManageAssetsScreen: React.FC = () => {
   const { assets } = useWallet();
   const { assetPreferences, setValue } = useAppSettings();
 
-  const isAssetVisible = useCallback(
+  const isSwitchedOn = useCallback(
     (asset: Asset): boolean => isAssetEnabled(asset, assetPreferences),
     [assetPreferences],
   );
 
   const optionalAssets = useMemo(() => assets.filter(a => !a.isBTC()), [assets]);
 
-  const sortAssetOrder = useCallback(
-    (a: Asset, b: Asset): number =>
-      decodeAssetOrder(assetPreferences[a.id], a.order) -
-      decodeAssetOrder(assetPreferences[b.id], b.order),
-    [assetPreferences],
-  );
+  const sortAssetOrder = useMemo(() => compareAssetOrder(assetPreferences), [assetPreferences]);
 
   const computedVisualOrder = useMemo(() => {
     return [...optionalAssets].sort(sortAssetOrder).map(a => a.id);
@@ -99,10 +90,10 @@ export const ManageAssetsScreen: React.FC = () => {
       const updated: AssetPreferences = { ...assetPreferences };
       const asset = assets.find(a => a.id === assetId);
 
-      // Ensure non-removable assets have explicit order when first pref is set
+      // Ensure assets on by default have explicit order when first pref is set
       if (Object.keys(assetPreferences).length === 0) {
         assets
-          .filter(a => !a.isBTC() && !a.isRemovable() && a.id !== assetId)
+          .filter(a => !a.isBTC() && a.isEnabledByDefault() && a.id !== assetId)
           .sort((a, b) => a.order - b.order)
           .forEach((a, i) => {
             if (!updated[a.id]) {
@@ -136,7 +127,7 @@ export const ManageAssetsScreen: React.FC = () => {
       let position = 1;
 
       for (const a of orderedAssets) {
-        if (isAssetVisible(a)) {
+        if (isSwitchedOn(a)) {
           updated[a.id] = { order: position++ };
         } else {
           updated[a.id] = { order: -(position++ + 1) };
@@ -150,7 +141,7 @@ export const ManageAssetsScreen: React.FC = () => {
         logger.error(LOG_TAG, 'Failed to persist assetPreferences', error);
       }
     },
-    [setValue, isAssetVisible],
+    [setValue, isSwitchedOn],
   );
 
   const { draggingItemId, ensurePos, onDragStart, onDragMove, onDragRelease } =
@@ -187,7 +178,7 @@ export const ManageAssetsScreen: React.FC = () => {
                 key={asset.id}
                 asset={asset}
                 isDragging={asset.id === draggingItemId}
-                enabled={isAssetVisible(asset)}
+                enabled={isSwitchedOn(asset)}
                 pos={pos}
                 onDragStart={onDragStart}
                 onDragMove={onDragMove}

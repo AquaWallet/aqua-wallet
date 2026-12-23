@@ -38,7 +38,11 @@ export function useRetryableLoad<T>(
       setError(null);
       return;
     }
-    if (seed != null && retryKey === 0) {
+    // The seed can come back after `deps` moved away and returned, with other data on screen
+    // by then, so it only skips the load while it is what is shown.
+    if (seed != null && retryKey === 0 && data === seed) {
+      // A load for other `deps` can still be running; its result is dropped, so it never clears this.
+      setIsLoading(false);
       return;
     }
 

@@ -30,8 +30,10 @@ const PRICE_LINE_HEIGHT = 24; // h5SemiBold @ 20px
 
 const PRICE_STACK_GAP = spacing.xxs;
 
-const PRICE_SKELETON_WIDTH = 131;
-const PRICE_SKELETON_HEIGHT = PRICE_LINE_HEIGHT + PRICE_STACK_GAP + CAPTION_LINE_HEIGHT;
+const PRICE_BAR_WIDTH = 131;
+const PRICE_BAR_HEIGHT = 22;
+const DELTA_BAR_WIDTH = 120;
+const SKELETON_BAR_GAP = spacing.xs;
 
 const PRICE_TRAILING_INSET = spacing.xl1;
 const EXPAND_TAP_AREA = 44;
@@ -164,11 +166,18 @@ export const AquaWalletHeader: React.FC<AquaWalletHeaderProps> = ({
           </View>
         ) : (
           <AquaSkeleton.Group>
-            <AquaSkeleton.Box
-              width={PRICE_SKELETON_WIDTH}
-              height={PRICE_SKELETON_HEIGHT}
-              borderRadius={spacing.s}
-            />
+            <View style={styles.skeletonBars}>
+              <AquaSkeleton.Box
+                width={PRICE_BAR_WIDTH}
+                height={PRICE_BAR_HEIGHT}
+                borderRadius={spacing.s}
+              />
+              <AquaSkeleton.Box
+                width={DELTA_BAR_WIDTH}
+                height={CAPTION_LINE_HEIGHT}
+                borderRadius={spacing.s}
+              />
+            </View>
           </AquaSkeleton.Group>
         )}
       </View>
@@ -246,6 +255,9 @@ const styles = StyleSheet.create({
   priceContent: {
     gap: PRICE_STACK_GAP,
   },
+  skeletonBars: {
+    gap: SKELETON_BAR_GAP,
+  },
   chartContainer: {
     height: CHART_CONTAINER_HEIGHT,
     justifyContent: 'flex-end',
@@ -257,7 +269,7 @@ const styles = StyleSheet.create({
     right: 0,
     width: EXPAND_TAP_AREA,
     height: EXPAND_TAP_AREA,
-    padding: spacing.xs,
+    padding: spacing.xs + spacing.xxs,
     alignItems: 'flex-end',
   },
   expandButtonLoading: {

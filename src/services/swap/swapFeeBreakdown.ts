@@ -3,10 +3,11 @@
  * total are two projections of one array, so a fee cannot leave one without leaving the other.
  */
 
-import { SwapType, ServiceFeeType, isPegOrder } from './types';
+import { SwapType, ServiceFeeType, isPegOrder, isBtcLusdtShiftPair } from './types';
 import { pegOutServiceCut, isPositiveFinite } from './swapLimits';
 import { Asset, AssetId } from '../wallet/types';
 import type { SwapOrder as DbSwapOrder } from '../database/models/SwapOrder';
+import { isSwapOrderFailed } from './swapOrderUtils';
 
 const BTC_ASSET = Asset.fromId(AssetId.BTC);
 const LBTC_ASSET = Asset.fromId(AssetId.LBTC);
@@ -56,6 +57,7 @@ export interface SwapFeeBreakdown {
   incomplete: boolean;
   /** Provider's percentage cut as a fraction (0.001 → 0.1%). Persisted pegs only. */
   serviceFeeRate?: number;
+  includedFeePercent?: number;
   receiveAsset?: Asset;
   pairPresentation?: SwapFeePairPresentation;
   /** Atomic only: amounts without the fee; their ratio is the pair price. */
@@ -87,6 +89,7 @@ export interface SwapFeeSource {
   /** `feeRate` is absent when reconstructed after the fact — the rate is not persisted. */
   depositTxFee?: { amount: number; feeRate?: number };
   serviceFeeRate?: number;
+  includedFeePercent?: number;
 }
 
 /** Send includes the fee when it is paid in the send asset; receive is net of it otherwise. */
@@ -222,9 +225,12 @@ export function buildSwapFeeBreakdown(quote: SwapFeeSource): SwapFeeBreakdown {
     }
   };
 
-  // Only pegs broadcast a deposit transaction of ours; a 0 service fee simply renders no row.
+  // Only pegs and BTC <-> L-USDt broadcast a deposit transaction of ours; a 0 service fee simply
+  // renders no row.
   pushService();
-  const expectsDeposit = isPegOrder(quote.type);
+  const isSideShiftDeposit =
+    !!quote.receiveAsset && isBtcLusdtShiftPair(quote.sendAsset, quote.receiveAsset);
+  const expectsDeposit = isPegOrder(quote.type) || isSideShiftDeposit;
 
   switch (quote.type) {
     case SwapType.PEG_IN:
@@ -250,6 +256,9 @@ export function buildSwapFeeBreakdown(quote: SwapFeeSource): SwapFeeBreakdown {
 
     case SwapType.CROSS_CHAIN_SWAP:
       // `networkFee` is in the RECEIVE asset here, so it is not addable — service fee only.
+      if (isSideShiftDeposit) {
+        pushDeposit(quote.sendAsset.isBTC() ? BTC_ASSET : LBTC_ASSET);
+      }
       break;
 
     default: {
@@ -263,9 +272,8 @@ export function buildSwapFeeBreakdown(quote: SwapFeeSource): SwapFeeBreakdown {
   const assets = new Set(components.map(component => component.asset.id));
   const totalAsset = assets.size === 1 ? components[0].asset : quote.sendAsset;
 
-  // On-top fees are always in the send asset, so this addition never mixes denominations.
   const paidOnTop = components
-    .filter(component => component.paidOnTop)
+    .filter(component => component.paidOnTop && component.asset.id === quote.sendAsset.id)
     .reduce((sum, component) => sum + component.amount, 0);
 
   // Peg BTC↔L-BTC are 1:1 sats so a mixed-asset sum is still meaningful. Atomic legs are
@@ -306,6 +314,7 @@ export function buildSwapFeeBreakdown(quote: SwapFeeSource): SwapFeeBreakdown {
     pairPresentation,
     preFeeAmounts: preFee ?? undefined,
     serviceFeeRate: quote.serviceFeeRate,
+    includedFeePercent: quote.includedFeePercent,
     receiveAsset: quote.receiveAsset,
   };
 }
@@ -366,6 +375,34 @@ const toAmount = (value: string | undefined): number => {
   const parsed = Number(value);
   return isPositiveFinite(parsed) ? parsed : 0;
 };
+
+/** An alt-USDt send's provider side, read back from its saved order; null for any other order. */
+export function crossChainSendFeesFromOrder(
+  order: DbSwapOrder,
+): { serviceFee: number; networkFee: number; feePercent: number } | null {
+  if (
+    order.swapType !== SwapType.CROSS_CHAIN_SWAP ||
+    order.fromAsset !== AssetId.USDT_LIQUID ||
+    isSwapOrderFailed(order)
+  ) {
+    return null;
+  }
+  // deposit − settle is only a fee when both sides are the same dollar, not the BTC pair.
+  if (Asset.fromId(order.toAsset as AssetId).isBTC()) {
+    return null;
+  }
+  const depositAmount = toAmount(order.depositAmount);
+  const settleAmount = toAmount(order.settleAmount);
+  if (depositAmount <= 0 || settleAmount <= 0) {
+    return null;
+  }
+  return {
+    serviceFee: Math.max(0, depositAmount - settleAmount),
+    networkFee: toAmount(order.settleNetworkFee),
+    feePercent:
+      order.serviceFeeType === ServiceFeeType.PERCENTAGE ? Number(order.serviceFeeValue) || 0 : 0,
+  };
+}
 
 /** Fee asset for a persisted atomic: L-BTC when it is in the pair (SideSwap Base), else send. */
 function atomicFeeAssetFromOrder(from: Asset, to: Asset): Asset {

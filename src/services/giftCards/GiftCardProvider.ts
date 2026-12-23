@@ -4,7 +4,6 @@ import type {
   GiftCardContact,
   GiftCardImageCrop,
   GiftCardOrder,
-  GiftCardOrderSummary,
   GiftCardPendingPayment,
   GiftCardProduct,
   GiftCardProviderId,
@@ -12,7 +11,7 @@ import type {
   GiftCardSummary,
 } from './types';
 
-/** For a provider with no orders endpoint, whose orders are kept in `GiftCardOrderStorage`. */
+/** Orders are kept on the device, in `GiftCardOrderStorage`. */
 export interface GiftCardDeviceOrders {
   /** Called just before payment; throwing stops it. */
   record(walletId: string, payment: GiftCardPendingPayment): Promise<void>;
@@ -20,7 +19,7 @@ export interface GiftCardDeviceOrders {
   sync(walletId: string): Promise<void>;
 }
 
-interface GiftCardProviderBase {
+export interface GiftCardProvider {
   readonly id: GiftCardProviderId;
   /** How an order can be paid; the Payment step offers each method's assets. */
   readonly paymentMethods: GiftCardPaymentMethodId[];
@@ -44,22 +43,5 @@ interface GiftCardProviderBase {
     amount: number,
     contact: GiftCardContact,
   ): Promise<GiftCardOrder>;
-  /** Forget the provider-side session held for a wallet (wallet deletion). */
-  clearWallet(walletId: string): Promise<void>;
-}
-
-export interface RemoteOrdersGiftCardProvider extends GiftCardProviderBase {
-  listOrders(walletId: string): Promise<GiftCardOrderSummary[]>;
-  readonly deviceOrders?: never;
-}
-
-export interface DeviceOrdersGiftCardProvider extends GiftCardProviderBase {
   readonly deviceOrders: GiftCardDeviceOrders;
-  readonly listOrders?: never;
 }
-
-/**
- * What GiftCardService needs from a gift-card vendor. A second provider is one
- * implementation of either kind plus one entry in the service's provider map.
- */
-export type GiftCardProvider = RemoteOrdersGiftCardProvider | DeviceOrdersGiftCardProvider;

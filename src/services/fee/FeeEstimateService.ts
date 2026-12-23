@@ -1,11 +1,12 @@
 import { logger } from '../../utils/logger';
+import { esploraClient } from '../esplora/EsploraClient';
+import { esploraErrorForLog } from '../esplora/esploraErrors';
 import { ObservableManager } from '../../utils/observable';
 import type { IObservable, Observer } from '../../utils/observable';
 import type { FeeRates, MempoolFeeResponse } from './types';
 import { TransactionPriority } from './types';
 import {
   MEMPOOL_API_URL,
-  BLOCKSTREAM_API_URL,
   FEE_CACHE_DURATION_MS,
   FEE_REFRESH_INTERVAL_MS,
   FEE_API_TIMEOUT_MS,
@@ -129,7 +130,11 @@ class FeeEstimateService implements IObservable<FeeRates> {
         this.updateCache(rates);
         return rates;
       } catch (blockstreamError) {
-        logger.error(LOG_TAG, 'Blockstream fallback also failed:', blockstreamError);
+        logger.error(
+          LOG_TAG,
+          'Blockstream fallback also failed:',
+          esploraErrorForLog(blockstreamError),
+        );
 
         if (this.cachedRates) {
           logger.warn(LOG_TAG, 'Using stale cached rates');
@@ -172,35 +177,19 @@ class FeeEstimateService implements IObservable<FeeRates> {
   }
 
   private async fetchFromBlockstream(): Promise<FeeRates> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), FEE_API_TIMEOUT_MS);
+    const data = await esploraClient.feeEstimates(FEE_API_TIMEOUT_MS);
 
-    try {
-      const response = await fetch(BLOCKSTREAM_API_URL, {
-        signal: controller.signal,
-      });
+    logger.log(LOG_TAG, 'Fetched from Blockstream:', JSON.stringify(data));
 
-      if (!response.ok) {
-        throw new Error(`Blockstream API error: ${response.status}`);
-      }
+    const rateFor = (priority: TransactionPriority) =>
+      toFeeRate(data[PRIORITY_BLOCK_TARGETS[priority]]);
 
-      // Blockstream returns { "1": rate, "3": rate, "6": rate, ... }
-      const data: Record<string, number> = await response.json();
-
-      logger.log(LOG_TAG, 'Fetched from Blockstream:', JSON.stringify(data));
-
-      const rateFor = (priority: TransactionPriority) =>
-        toFeeRate(data[PRIORITY_BLOCK_TARGETS[priority]]);
-
-      return {
-        [TransactionPriority.ECONOMY]: rateFor(TransactionPriority.ECONOMY),
-        [TransactionPriority.STANDARD]: rateFor(TransactionPriority.STANDARD),
-        [TransactionPriority.PRIORITY]: rateFor(TransactionPriority.PRIORITY),
-        minimum: toFeeRate(data[MINIMUM_FEE_BLOCK_TARGET]),
-      };
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    return {
+      [TransactionPriority.ECONOMY]: rateFor(TransactionPriority.ECONOMY),
+      [TransactionPriority.STANDARD]: rateFor(TransactionPriority.STANDARD),
+      [TransactionPriority.PRIORITY]: rateFor(TransactionPriority.PRIORITY),
+      minimum: toFeeRate(data[MINIMUM_FEE_BLOCK_TARGET]),
+    };
   }
 
   private updateCache(rates: FeeRates): void {

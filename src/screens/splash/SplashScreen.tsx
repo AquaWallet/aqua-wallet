@@ -8,7 +8,7 @@ import {
 import type { RouteProp } from '@react-navigation/native';
 import { useAppNavigation, useRoute, Routes } from '../../navigation';
 import type { RootStackParamList } from '../../navigation/types';
-import { useNavigationBarColor } from '../../hooks';
+import { useNavigationBarIconStyle } from '../../hooks';
 import { useApp, useErrorMessage, useTranslation } from '../../services';
 import { spacing } from '../../theme';
 import { AquaPrimitiveColors } from '../../theme/colors';
@@ -65,7 +65,7 @@ export const SplashScreen: React.FC = () => {
   const splashLogoTop = splashLogoWindowTop(windowHeight) - frame.y;
   const topLogoTranslateY = insets.top + spacing.xl1 - splashLogoTop;
 
-  useNavigationBarColor(AquaPrimitiveColors.aquaBlue300, isOnboarding ? 'dark' : 'light');
+  useNavigationBarIconStyle(isOnboarding ? 'dark' : 'light');
 
   useEffect(() => {
     initialize().catch(error => {

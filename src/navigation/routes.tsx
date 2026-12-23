@@ -84,6 +84,7 @@ import { IS_LN_ADDRESS_EDIT_AVAILABLE } from '../services/lightning-address/cons
 import {
   DepixDepositsListScreen,
   DepixAmountEntryScreen,
+  DepixKycScreen,
   DepixDepositQrScreen,
 } from '../screens/depix';
 import {
@@ -576,6 +577,10 @@ export const routeScreens: Array<{
   {
     name: Routes.DEPIX_AMOUNT_ENTRY,
     component: DepixAmountEntryScreen,
+  },
+  {
+    name: Routes.DEPIX_KYC,
+    component: DepixKycScreen,
   },
   {
     name: Routes.DEPIX_QR,

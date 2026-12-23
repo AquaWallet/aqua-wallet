@@ -25,7 +25,7 @@ import {
   useTranslation,
 } from '../../services';
 import { useReturnTo } from '../../hooks';
-import { useModal, ModalType } from '../../contexts';
+import { useAppSheets } from '../../contexts';
 import { logger } from '../../utils/logger';
 import { MAX_FONT_SIZE_MULTIPLIER } from '../../utils/fontScale';
 
@@ -43,7 +43,7 @@ export const Jan3OtpScreen: React.FC = () => {
   const { email } = route.params;
   const { authState, isLoading, error, verifyOtp, sendOtp, resetAuthState } = useAccount();
   const { completeAndReturn } = useReturnTo();
-  const { setCurrentModal } = useModal();
+  const { show } = useAppSheets();
   const isFocused = useIsFocused();
   const lnAddress = useLightningAddress();
   const lnAddressRef = useRef(lnAddress);
@@ -80,12 +80,13 @@ export const Jan3OtpScreen: React.FC = () => {
     if (authState.status === 'authenticated') {
       // Skip modal if the gift box is about to open — read via ref so this
       // effect only fires once (on status change), not again when shouldPromptGiftOpen changes
-      if (!lnAddressRef.current?.shouldPromptGiftOpen) {
-        setCurrentModal(ModalType.JAN3_ACCOUNT_LINKED);
+      if (lnAddressRef.current?.shouldPromptGiftOpen) {
+        completeAndReturn();
+      } else {
+        show({ type: 'jan3AccountLinked' }, { after: completeAndReturn });
       }
-      completeAndReturn();
     }
-  }, [authState.status, completeAndReturn, setCurrentModal]);
+  }, [authState.status, completeAndReturn, show]);
 
   useEffect(() => {
     if (error) {

@@ -10,10 +10,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { useAquaTheme } from '../../theme/theme';
-import { AquaTopAppBar, AquaText, AquaListItem, AquaCard, AquaIcon } from '../../components';
+import { spacing } from '../../theme/spacing';
+import { AquaParagraphLineHeight } from '../../theme/typography';
+import {
+  AquaTopAppBar,
+  AquaText,
+  AquaListItem,
+  AquaCard,
+  AquaIcon,
+  AquaTransactionSummary,
+} from '../../components';
 import { AquaModalSheet } from '../../components/Modal/AquaModalSheet';
 import { AquaAssetSelector } from '../../components/AssetSelector';
 import { ConfirmationSlider } from '../../components/send/ConfirmationSlider';
+import { SendFeeSection } from '../../components/send/SendFeeSection';
+import { RetryErrorCard } from '../../components/send/RetryErrorCard';
 import { useAppNavigation, Routes } from '../../navigation';
 import type { RootStackParamList } from '../../navigation';
 import {
@@ -21,7 +32,10 @@ import {
   Asset,
   AssetMenuType,
   type AssetUiModel,
+  useAmountValidation,
   useBalance,
+  useSpendableBalance,
+  useExchangeRate,
   useLnAddressEdit,
   useTranslation,
   useUtils,
@@ -37,7 +51,8 @@ export const LnAddressEditScreen: React.FC = () => {
   const { username } = route.params;
 
   const { assets: walletAssets } = useWallet();
-  const { format } = useUtils();
+  const { format, units, displayUnit } = useUtils();
+  const { rate, satoshiToFiat, currency } = useExchangeRate();
 
   const lbtcAsset = Asset.fromId(AssetId.LBTC);
   const usdtAsset = Asset.fromId(AssetId.USDT_LIQUID);
@@ -50,6 +65,7 @@ export const LnAddressEditScreen: React.FC = () => {
     product,
     selectedAsset,
     paymentRequest,
+    fee,
     isLoadingPaymentRequest,
     isSubmitting,
     submitError,
@@ -85,28 +101,58 @@ export const LnAddressEditScreen: React.FC = () => {
       map.set(
         {
           asset,
-          subtitle: asset.getSelectorSubtitle('send'),
-          formattedBalance: format.crypto(balance, asset),
+          name: asset.getHomeDisplayName(),
+          subtitle: units.getAssetUnitLabel(asset),
+          formattedBalance: format.crypto(balance, asset, undefined, { compactStablecoin: true }),
+          formattedFiatBalance:
+            rate && asset.hasFiatRate() ? format.fiat(satoshiToFiat(balance)) : '',
         },
         [],
       );
     }
     return map;
-  }, [walletAssets, lbtcAsset, usdtAsset, lbtcBalance, usdtBalance, format]);
+  }, [
+    walletAssets,
+    lbtcAsset,
+    usdtAsset,
+    lbtcBalance,
+    usdtBalance,
+    format,
+    units,
+    rate,
+    satoshiToFiat,
+  ]);
 
-  const feeLbtcFormatted = product ? format.crypto(product.lbtcSatsPrice, lbtcAsset) : null;
-  const feeUsdFormatted = product
-    ? format.crypto(product.usdtBaseUnitsPrice, usdtAsset, undefined, {
-        withTicker: true,
-        decimalPlaces: 2,
-      })
-    : null;
-
-  const payAmount =
-    paymentRequest && selectedAsset ? format.crypto(paymentRequest.amount, selectedAsset) : null;
+  const productPrice =
+    product && selectedAsset
+      ? selectedAsset.isUsdtLiquid()
+        ? product.usdtBaseUnitsPrice
+        : product.lbtcSatsPrice
+      : null;
+  const price = paymentRequest?.amountBaseUnits ?? productPrice;
+  const spendableBalance = useSpendableBalance(selectedAsset ?? lbtcAsset);
+  const balanceCheck = useAmountValidation({
+    amount: price ?? 0,
+    balance: spendableBalance,
+    target: { kind: 'crypto', asset: selectedAsset ?? lbtcAsset, displayUnit, currency },
+  });
+  const isInsufficientFunds = price != null && balanceCheck.reason === 'insufficientFunds';
+  const priceFiat =
+    price != null && selectedAsset?.hasFiatRate() && rate ? satoshiToFiat(price) : null;
+  const formatPrice = (withTicker: boolean) =>
+    price != null && selectedAsset
+      ? format.crypto(price, selectedAsset, undefined, { withTicker, compactStablecoin: true })
+      : null;
+  const priceCryptoWithTicker = formatPrice(true);
+  const priceFiatFormatted = priceFiat != null ? format.fiat(priceFiat, currency) : null;
 
   const title = step === 'pay' ? t('lnAddressEditPayWith') : t('lnAddressEditConfirmPurchase');
-  const sliderEnabled = !isSubmitting && !isLoadingPaymentRequest && paymentRequest != null;
+  const sliderEnabled =
+    !isSubmitting &&
+    !isLoadingPaymentRequest &&
+    paymentRequest != null &&
+    !isInsufficientFunds &&
+    fee.canSend;
 
   return (
     <SafeAreaView
@@ -119,13 +165,15 @@ export const LnAddressEditScreen: React.FC = () => {
         <Animated.View style={[styles.pagesInner, { transform: [{ translateX }] }]}>
           {/* Page 0 — Pay With */}
           <View style={styles.page}>
-            <AquaAssetSelector
-              type={AssetMenuType.SEND}
-              assets={payableAssets}
-              onAssetSelected={asset => {
-                if (asset) selectAsset(asset);
-              }}
-            />
+            <View style={styles.payWithContent}>
+              <AquaAssetSelector
+                type={AssetMenuType.SEND}
+                assets={payableAssets}
+                onAssetSelected={asset => {
+                  if (asset) selectAsset(asset);
+                }}
+              />
+            </View>
           </View>
 
           {/* Page 1 — Confirm Purchase */}
@@ -134,43 +182,52 @@ export const LnAddressEditScreen: React.FC = () => {
               contentContainerStyle={styles.confirmContent}
               showsVerticalScrollIndicator={false}
             >
-              <AquaCard.surface borderRadius={8} style={styles.card}>
-                <AquaListItem
-                  title={t('newLightningAddress')}
-                  subtitle={newAddress}
-                  titleColor={theme.colors.textSecondary}
-                  subtitleColor={theme.colors.textPrimary}
-                  backgroundColor={theme.colors.surfacePrimary}
-                  showSeparator
+              {price != null && selectedAsset ? (
+                <AquaTransactionSummary
+                  asset={selectedAsset}
+                  assetTicker={units.getAssetUnitLabel(selectedAsset)}
+                  amountCrypto={formatPrice(false) ?? ''}
+                  amountFiat={priceFiat != null ? format.fiat(-priceFiat, currency) : undefined}
                 />
-                <AquaListItem
-                  title={t('totalFees')}
-                  titleTrailing={feeUsdFormatted ?? '-'}
-                  subtitleTrailing={feeLbtcFormatted ?? '-'}
-                  backgroundColor={theme.colors.surfacePrimary}
-                />
-              </AquaCard.surface>
+              ) : null}
 
-              {isLoadingPaymentRequest ? (
-                <ActivityIndicator color={theme.colors.accentBrand} style={styles.loader} />
-              ) : payAmount != null ? (
+              <View style={styles.info}>
                 <AquaCard.surface borderRadius={8} style={styles.card}>
                   <AquaListItem
-                    title={t('amount')}
-                    titleTrailing={payAmount}
+                    title={t('newLightningAddress')}
+                    subtitle={newAddress}
+                    titleColor={theme.colors.textSecondary}
+                    subtitleColor={theme.colors.textPrimary}
+                    backgroundColor={theme.colors.surfacePrimary}
+                    showSeparator
+                  />
+                  <AquaListItem
+                    title={t('totalFees')}
+                    titleTrailing={priceFiatFormatted ?? priceCryptoWithTicker ?? '-'}
+                    subtitleTrailing={priceFiatFormatted ? priceCryptoWithTicker ?? '-' : undefined}
                     backgroundColor={theme.colors.surfacePrimary}
                   />
                 </AquaCard.surface>
-              ) : null}
 
-              <View style={styles.warning}>
-                <AquaIcon.warning size={16} color={theme.colors.accentWarning} />
-                <AquaText.caption1
-                  text={t('lightningAddressChangeWarning')}
+                <AquaText.body2Medium
+                  text={t('lnAddressEditBottomSheetSubtitle')}
                   color={theme.colors.textSecondary}
-                  style={styles.warningText}
+                  textAlign="center"
+                  height={AquaParagraphLineHeight.body2}
                 />
               </View>
+
+              {isInsufficientFunds ? (
+                <RetryErrorCard
+                  title={balanceCheck.error ?? ''}
+                  message={balanceCheck.balanceOverride}
+                  style={styles.balanceError}
+                />
+              ) : isLoadingPaymentRequest || fee.status === 'estimating' ? (
+                <ActivityIndicator color={theme.colors.accentBrand} style={styles.loader} />
+              ) : (
+                <SendFeeSection fee={fee} onRetry={fee.retry} />
+              )}
             </ScrollView>
 
             <View
@@ -234,18 +291,14 @@ const styles = StyleSheet.create({
   pages: { flex: 1, overflow: 'hidden' },
   pagesInner: { flex: 1, flexDirection: 'row', width: '200%' },
   page: { flex: 1 },
-  confirmContent: { padding: 16, gap: 12 },
+  payWithContent: { flex: 1, padding: 16 },
+  confirmContent: { padding: spacing.m1 },
+  info: { marginTop: spacing.m2, marginBottom: spacing.s, gap: spacing.m1 },
   card: { overflow: 'hidden' },
-  loader: { marginTop: 24 },
-  warning: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingHorizontal: 4,
-  },
-  warningText: { flex: 1 },
+  loader: { marginTop: spacing.m1 },
+  balanceError: { marginTop: spacing.m1 },
   sliderContainer: {
-    padding: 16,
+    padding: spacing.m1,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

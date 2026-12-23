@@ -1,4 +1,5 @@
 import * as liquid from 'liquidjs-lib';
+import { EsploraUnavailableError } from '../../src/services/esplora/esploraErrors';
 import { findLnSwapLockupSpend } from '../../src/services/swap/lightning/lnSwapLockupSpend';
 
 const LOCKUP_SCRIPT = `5120${'ab'.repeat(32)}`;
@@ -17,10 +18,11 @@ const funding = (txid = 'lockup-tx') => ({
   vin: [],
   vout: [{ scriptpubkey: LOCKUP_SCRIPT }, { scriptpubkey: '0014change' }],
 });
-const spend = (txid: string, witness: string[]) => ({
+const spend = (txid: string, witness: string[], status: unknown = { confirmed: true }) => ({
   txid,
   vin: [{ witness, prevout: { scriptpubkey: LOCKUP_SCRIPT } }],
   vout: [{ scriptpubkey: '0014wallet' }],
+  status,
 });
 
 const fetchMock = jest.fn();
@@ -40,6 +42,12 @@ const esploraReturns = (txs: unknown[]): void => {
 };
 
 const find = () => findLnSwapLockupSpend(LOCKUP_ADDRESS, HASHLOCK, 'Liquid');
+
+const failureDetail = async (): Promise<string> => {
+  const error = await find().catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(EsploraUnavailableError);
+  return (error as EsploraUnavailableError).toLocalizedDetail();
+};
 
 describe('findLnSwapLockupSpend', () => {
   it('queries Esplora by the plain SHA-256 of the lockup script', async () => {
@@ -75,27 +83,55 @@ describe('findLnSwapLockupSpend', () => {
 
   it('reads a key-path spend as the cooperative claim', async () => {
     esploraReturns([spend('claim-tx', [SIG]), funding()]);
-    await expect(find()).resolves.toEqual({ kind: 'claimed', txid: 'claim-tx' });
+    await expect(find()).resolves.toEqual({
+      kind: 'claimed',
+      txid: 'claim-tx',
+      confirmed: true,
+    });
   });
 
   it('reads a script-path spend that reveals the preimage as the claim', async () => {
     esploraReturns([spend('claim-tx', [SIG, PREIMAGE, LEAF, CONTROL_BLOCK]), funding()]);
-    await expect(find()).resolves.toEqual({ kind: 'claimed', txid: 'claim-tx' });
+    await expect(find()).resolves.toEqual({
+      kind: 'claimed',
+      txid: 'claim-tx',
+      confirmed: true,
+    });
   });
 
   it('reads a key-path spend with an annex as the claim', async () => {
     esploraReturns([spend('claim-tx', [SIG, '50aa']), funding()]);
-    await expect(find()).resolves.toEqual({ kind: 'claimed', txid: 'claim-tx' });
+    await expect(find()).resolves.toEqual({
+      kind: 'claimed',
+      txid: 'claim-tx',
+      confirmed: true,
+    });
   });
 
   it('reads a script-path spend without the preimage as the provider refund', async () => {
     esploraReturns([spend('refund-tx', [SIG, LEAF, CONTROL_BLOCK]), funding()]);
-    await expect(find()).resolves.toEqual({ kind: 'refunded', txid: 'refund-tx' });
+    await expect(find()).resolves.toEqual({
+      kind: 'refunded',
+      txid: 'refund-tx',
+      confirmed: true,
+    });
   });
 
   it('does not take another 32-byte witness item for the preimage', async () => {
     esploraReturns([spend('refund-tx', [SIG, 'ef'.repeat(32), LEAF, CONTROL_BLOCK]), funding()]);
-    await expect(find()).resolves.toEqual({ kind: 'refunded', txid: 'refund-tx' });
+    await expect(find()).resolves.toEqual({
+      kind: 'refunded',
+      txid: 'refund-tx',
+      confirmed: true,
+    });
+  });
+
+  it.each([
+    ['in the mempool', { confirmed: false }],
+    ['without a status', null],
+  ])('reports a spend %s as not confirmed', async (_case, status) => {
+    esploraReturns([spend('claim-tx', [SIG], status), funding()]);
+    await expect(find()).resolves.toEqual({ kind: 'claimed', txid: 'claim-tx', confirmed: false });
   });
 
   it('keeps a lockup funded twice unspent while one output is left', async () => {
@@ -113,20 +149,21 @@ describe('findLnSwapLockupSpend', () => {
     await expect(findLnSwapLockupSpend(confidential, HASHLOCK, 'Liquid')).resolves.toEqual({
       kind: 'claimed',
       txid: 'claim-tx',
+      confirmed: true,
     });
   });
 
   it('throws when Esplora answers with an error', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
-    await expect(find()).rejects.toThrow('HTTP 503');
+    expect(await failureDetail()).toBe('HTTP 503');
   });
 
   it('throws when Esplora answers with something other than a list', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ error: 'x' }) });
-    await expect(find()).rejects.toThrow('unexpected response');
+    expect(await failureDetail()).toMatch('unexpected response');
   });
 
-  it('gives up on an explorer that hangs after five seconds', async () => {
+  it('gives up on each explorer that hangs after five seconds', async () => {
     jest.useFakeTimers();
     fetchMock.mockImplementation(
       (_url: string, init: RequestInit) =>
@@ -135,11 +172,13 @@ describe('findLnSwapLockupSpend', () => {
         }),
     );
     try {
-      const pending = expect(find()).rejects.toThrow('aborted');
-      jest.advanceTimersByTime(4_999);
+      const pending = failureDetail();
+      await jest.advanceTimersByTimeAsync(4_999);
       expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
-      jest.advanceTimersByTime(1);
-      await pending;
+      await jest.advanceTimersByTimeAsync(1);
+      expect(fetchMock.mock.calls[1][0]).toMatch(/^https:\/\/liquid\.network\/api\//);
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(await pending).toBe('aborted');
     } finally {
       jest.useRealTimers();
     }

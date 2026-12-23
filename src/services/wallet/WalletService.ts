@@ -76,13 +76,12 @@ export interface GhostSend {
   amount: number; // smallest unit, positive
   address: string;
   feeAmount?: number; // smallest unit
-  // Fee is denominated in the sent asset (SideSwap Taxi pays the fee in L-USDt),
-  // not L-BTC — so the ghost row formats it against the asset, like the receipt.
-  feeInAsset?: boolean;
+  isTaxiFee?: boolean;
   timestamp: number; // ms since epoch
   // Rate/currency frozen at Confirm Send, so a list-tapped ghost keeps the send
   // currency + Value at Time instead of flipping to the global rate before indexing.
   fiatRateSnapshot?: FiatRateSnapshot;
+  orderId?: string;
 }
 
 export interface SendRequest {
@@ -95,6 +94,7 @@ export interface SendRequest {
   fiatRateSnapshot?: FiatRateSnapshot;
   // Address shown in history when the on-chain recipient is an intermediary.
   destinationAddress?: string;
+  orderId?: string;
 }
 
 export interface TaxiSendRequest extends SendRequest {
@@ -187,7 +187,7 @@ class WalletService extends EventEmitter {
 
     // Initialize asset definitions (immutable)
     // Includes regional assets (DEPIX, EURX, MEXAS) so GDK balances/txs resolve correctly.
-    // They default to hidden via isRemovable(); region selection controls visibility.
+    // They default to hidden (isEnabledByDefault()); region selection controls visibility.
     this.assets = new Map(WALLET_ASSET_IDS.map((id): [AssetId, Asset] => [id, Asset.fromId(id)]));
 
     this.resetRuntimeMaps();
@@ -761,6 +761,11 @@ class WalletService extends EventEmitter {
     return { ...settled, displayBalance: Math.max(0, settled.spendable + correction) };
   }
 
+  /** Display balance: a momentary mid-send dip must not read as "no longer held". */
+  holdsAsset(id: AssetId): boolean {
+    return (this.getBalance(id)?.displayBalance ?? 0) > 0;
+  }
+
   /**
    * Get transactions for an asset
    */
@@ -876,13 +881,13 @@ class WalletService extends EventEmitter {
     asset: Asset;
     amount: number;
     feeAmount?: number;
-    feeInAsset?: boolean;
+    isTaxiFee?: boolean;
     createdTx?: GdkCreateTransactionResult;
     rawHex?: string;
   }): Pick<PendingSpend, 'outflow' | 'change' | 'spentOutpoints'> {
-    const { asset, amount, feeAmount, feeInAsset, createdTx, rawHex } = params;
+    const { asset, amount, feeAmount, isTaxiFee, createdTx, rawHex } = params;
 
-    const outflow = computeOutflow({ asset, amount, feeAmount, feeInAsset });
+    const outflow = computeOutflow({ asset, amount, feeAmount, isTaxiFee });
 
     const inputs = createdTx?.transaction_inputs ?? [];
     const spentOutpoints = resolveSpentOutpoints(inputs, rawHex, asset.isLiquidNetwork());
@@ -963,7 +968,6 @@ class WalletService extends EventEmitter {
             asset,
             amount: spend.amount,
             feeAmount: spend.feeAmount,
-            feeInAsset: spend.feeInAsset,
             createdTx: spend.createdTx,
             rawHex: spend.rawHex,
           });
@@ -1083,15 +1087,12 @@ class WalletService extends EventEmitter {
     for (const assetId of toDisable) {
       const pref = updated[assetId];
       if (pref && pref.order > 0) {
-        // Display value: this persists a preference, so a momentary mid-send dip must
-        // never be read as "the user no longer holds this asset"
-        const balance = this.getBalance(assetId)?.displayBalance ?? 0;
-        if (balance === 0) {
+        if (!this.holdsAsset(assetId)) {
           updated[assetId] = { order: -1 };
           changed = true;
           logger.log(LOG_TAG, `Region change: disabling ${assetId} (zero balance)`);
         } else {
-          logger.log(LOG_TAG, `Region change: keeping ${assetId} (balance: ${balance})`);
+          logger.log(LOG_TAG, `Region change: keeping ${assetId} (held)`);
         }
       }
     }
@@ -1322,6 +1323,7 @@ class WalletService extends EventEmitter {
       memo,
       fiatRateSnapshot,
       destinationAddress = address,
+      orderId,
     } = params;
 
     // Determine which network to use
@@ -1425,6 +1427,7 @@ class WalletService extends EventEmitter {
         feeAmount,
         timestamp: Date.now(),
         fiatRateSnapshot,
+        orderId,
       });
 
       this.saveTransactionMetadata({
@@ -1464,6 +1467,7 @@ class WalletService extends EventEmitter {
       fiatRateSnapshot,
       destinationAddress = address,
       approvedFee,
+      orderId,
     } = params;
 
     const asset = this.assets.get(assetId);
@@ -1505,7 +1509,6 @@ class WalletService extends EventEmitter {
       // Ghost row: show the tx as "sending" immediately. Taxi broadcasts via
       // LWK/Electrum (not GDK), so the tx isn't in the immediate GDK-backed fetch;
       // without this the taxi send has no instant pending row (unlike normal sends).
-      // The fee is charged in L-USDt (feeInAsset) — matches the success receipt.
       // GDK stays unaware of the tx until its Electrum notices it, so the correction
       // runs on the outflow branch: the spent inputs are still in GDK's UTXO set.
       const broadcastAt = Date.now();
@@ -1515,9 +1518,10 @@ class WalletService extends EventEmitter {
         amount: sentAmount,
         address: destinationAddress,
         feeAmount: assetFee,
-        feeInAsset: true,
+        isTaxiFee: true,
         timestamp: broadcastAt,
         fiatRateSnapshot,
+        orderId,
       });
       this.trackPendingSpend({
         txHash: txId,
@@ -1527,7 +1531,7 @@ class WalletService extends EventEmitter {
           asset,
           amount: sentAmount,
           feeAmount: assetFee,
-          feeInAsset: true,
+          isTaxiFee: true,
           rawHex: txHex,
         }),
       });

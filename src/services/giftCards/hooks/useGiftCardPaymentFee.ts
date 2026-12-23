@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { useSendFee, type UseSendFeeResult } from '../../fee/hooks/useSendFee';
 import type { LnSwapFeeInfo } from '../../swap/lightning/LnSwapTypes';
 import { useLnSendFee } from '../../swap/hooks/useLnSendFee';
 import { useUtils } from '../../utils/useUtils';
@@ -14,7 +13,6 @@ import { GiftCardPaymentMethodId, type GiftCardPaymentTarget } from '../payment/
  */
 export type GiftCardPaymentFee =
   | { kind: 'none'; canPay: false }
-  | { kind: 'onChain'; sendFee: UseSendFeeResult; canPay: boolean }
   | {
       kind: 'lightning';
       /** `null` until the order (and so its invoice amount) and the provider's fees exist. */
@@ -33,40 +31,21 @@ export interface GiftCardLightningFee {
   percentageFee: number;
 }
 
-const BTC_ASSET = Asset.fromId(AssetId.BTC);
 const LBTC_ASSET = Asset.fromId(AssetId.LBTC);
 const LIGHTNING_ASSET = Asset.fromId(AssetId.LIGHTNING);
 
 interface UseGiftCardPaymentFeeArgs {
   methodId: GiftCardPaymentMethodId | null;
   payment: GiftCardPaymentTarget | null;
-  assetId: AssetId | null;
 }
 
-/**
- * Both methods' hooks always run (rules of hooks); each fetches and validates only while its
- * method is the selected one.
- */
 export function useGiftCardPaymentFee({
   methodId,
   payment,
-  assetId,
 }: UseGiftCardPaymentFeeArgs): GiftCardPaymentFee {
   const { t } = useTranslation();
   const { displayUnit, currency } = useUtils();
-  const onChain = payment?.method === GiftCardPaymentMethodId.ON_CHAIN ? payment : null;
   const lightning = payment?.method === GiftCardPaymentMethodId.LIGHTNING ? payment : null;
-
-  const sendFee = useSendFee({
-    asset: assetId ? Asset.fromId(assetId) : BTC_ASSET,
-    address: onChain?.address ?? '',
-    amount: onChain?.amount ?? 0,
-    sendAll: false,
-    enabled: !!onChain && !!assetId,
-    // The order's payment request expires, and it is unconfirmed whether a payment that confirms
-    // after that still delivers the card, so a custom rate can't go below Standard here.
-    customFeeFloor: 'standard',
-  });
 
   const {
     sendFee: lnFee,
@@ -84,8 +63,6 @@ export function useGiftCardPaymentFee({
   });
 
   switch (methodId) {
-    case GiftCardPaymentMethodId.ON_CHAIN:
-      return { kind: 'onChain', sendFee, canPay: !!onChain && sendFee.canSend };
     case GiftCardPaymentMethodId.LIGHTNING: {
       const feesUnavailable = !isLoading && !isLive;
       const lightningFee = {

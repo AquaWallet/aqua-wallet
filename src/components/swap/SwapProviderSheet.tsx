@@ -55,7 +55,7 @@ const SwapProviderRowItem: React.FC<{
               text={option.range}
               color={theme.colors.textSecondary}
               style={styles.rowRange}
-              numberOfLines={1}
+              numberOfLines={2}
             />
           ) : null}
         </View>
@@ -118,8 +118,9 @@ const styles = StyleSheet.create({
   rowInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 64,
+    minHeight: 64,
     paddingHorizontal: spacing.m1,
+    paddingVertical: spacing.s,
     borderRadius: spacing.xs,
     borderWidth: spacing.xxxs,
   },

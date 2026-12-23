@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { swapOrderStorage, ACTIVE_STATUSES, SwapOrderStatus } from '../SwapOrderStorage';
 import { swapService } from '../SwapService';
+import { ServiceType } from '../types';
 import type { SwapOrder } from '../../database/models/SwapOrder';
 import { useApp } from '../../useApp';
 import { logger } from '../../../utils/logger';
@@ -188,6 +189,8 @@ export function useSwapOrder(orderId: string | undefined): {
   isLoading: boolean;
   refresh: () => void;
   retrySettlement: () => Promise<LnSettlementRetryOutcome>;
+  /** False once the keychain shows a Lightning order has no keys to sign a claim with. */
+  canSignSettlement: boolean;
 } {
   const [order, setOrder] = useState<SwapOrder | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -243,11 +246,32 @@ export function useSwapOrder(orderId: string | undefined): {
     return swapService.retryLightningSettlement(order.orderId);
   }, [order]);
 
+  // An imported receive can come without its keys; offering a claim for it only ends in an error.
+  const [canSignSettlement, setCanSignSettlement] = useState(true);
+  const isLightningOrder = order?.serviceType === ServiceType.BOLTZ;
+  useEffect(() => {
+    setCanSignSettlement(true);
+    if (!orderId || !isLightningOrder) return;
+    let cancelled = false;
+    swapService
+      .canSignLightningSettlement(orderId)
+      .then(canSign => {
+        if (!cancelled) setCanSignSettlement(canSign);
+      })
+      .catch(error => {
+        logger.warn(LOG_TAG, `Could not check the keys of ${orderId}:`, error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orderId, isLightningOrder]);
+
   return {
     order,
     isLoading,
     refresh,
     retrySettlement,
+    canSignSettlement,
   };
 }
 

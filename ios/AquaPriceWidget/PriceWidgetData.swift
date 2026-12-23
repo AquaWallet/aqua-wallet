@@ -10,22 +10,16 @@ struct PriceWidgetConfig: Codable, Equatable {
     let decimalPlaces: Int
   }
 
-  struct Strings: Codable, Equatable {
-    let title: String
-  }
-
   let ankaraBaseUrl: String
   let currency: String
   let format: Format
-  let strings: Strings
 
   /// Used until the app has run once with the widget installed, e.g. right after an update.
   static let fallback = PriceWidgetConfig(
     ankaraBaseUrl: "https://ankara.aquabtc.com",
     currency: "USD",
     format: Format(symbol: "$", isSymbolLeading: true, thousandsSeparator: ",",
-                   decimalSeparator: ".", decimalPlaces: 2),
-    strings: Strings(title: "Bitcoin Price")
+                   decimalSeparator: ".", decimalPlaces: 2)
   )
 
   static func load() -> PriceWidgetConfig {
@@ -50,10 +44,21 @@ struct PriceSeries: Codable, Equatable {
 
   /// Gallery preview data, and the shape of the redacted text while there is no data yet.
   static let sample: PriceSeries = {
-    let points = (0..<144).map { i -> Double in
-      let x = Double(i)
-      return 100_000 + 2_000 * sin(x / 9) + 1_200 * sin(x / 3.7) + 25 * x
-    }
+    let rises: [Double] = [
+      0, 735.14, 824.58, 761.15, 611.93, 717.34, 524.77, 520.21,
+      437.62, 441.27, 675.82, 858.35, 658.93, 536.18, 1559.26, 1572.95,
+      1652.35, 1703.01, 1579.34, 1490.81, 1227.51, 1352.55, 1300.53, 1518.65,
+      1602.61, 1513.63, 1308.74, 1202.42, 1257.18, 1005.74, 1211.09, 1366.69,
+      1571.13, 1572.5, 1761.87, 1923.41, 2150.66, 2162.07, 1891.01, 1787.43,
+      1798.83, 2032.93, 2187.17, 2246.94, 2259.72, 1587.56, 1803.85, 2288.01,
+      2323.15, 2566.83, 2805.49, 2950.14, 3107.57, 3350.34, 3371.33, 3303.34,
+      3452.1, 3560.7, 3801.64, 3910.71, 3891.08, 3920.75, 4090.5, 4105.1,
+      4104.19, 3960.45, 3934.89, 3662.47, 3400.99, 3582.61, 3339.84, 3276.41,
+      3383.19, 3296.49, 3391.86, 3393.23, 3333.91, 3211.62, 3341.67, 3198.84,
+      3354.9, 3304.25, 3508.68, 3422.89, 3580.33, 3813.05, 3766.05, 3771.07,
+      3956.8, 4195.45, 4179.48, 4268.01, 4280.33, 4090.5, 4019.77, 4190.89,
+    ]
+    let points = rises.map { 100_000 + $0 }
     return PriceSeries(currency: "USD", points: points, start: points[0])
   }()
 }

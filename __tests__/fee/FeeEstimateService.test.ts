@@ -1,9 +1,5 @@
 import feeEstimateService from '../../src/services/fee/FeeEstimateService';
-import {
-  BLOCKSTREAM_API_URL,
-  FEE_CACHE_DURATION_MS,
-  MEMPOOL_API_URL,
-} from '../../src/services/fee/constants';
+import { FEE_CACHE_DURATION_MS, MEMPOOL_API_URL } from '../../src/services/fee/constants';
 import { TransactionPriority } from '../../src/services/fee/types';
 import { installFetchStub, type FetchReply } from '../kit/fakes/fetchStub';
 
@@ -14,6 +10,7 @@ const rates = (economy: number, standard: number, priority: number, minimum: num
   minimum,
 });
 
+const BLOCKSTREAM_API_URL = 'https://blockstream.info/api/fee-estimates';
 const MEMPOOL_DOWN: FetchReply = { status: 503 };
 
 describe('FeeEstimateService.getBitcoinFeeRates', () => {

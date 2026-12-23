@@ -6,12 +6,12 @@ import type { SendFeeSectionProps } from '../../src/components/send/SendFeeSecti
 import { SweepKeyProvider, useSweepKey } from '../../src/contexts';
 import { Routes } from '../../src/navigation/types';
 import { PokerchipSweepScreen } from '../../src/screens/pokerchip/PokerchipSweepScreen';
+import { EsploraBroadcastRejectedError } from '../../src/services/esplora/esploraErrors';
 import type { FeeQuoteState } from '../../src/services/fee/hooks/useFeeQuote';
 import { applyFeeChoice } from '../../src/services/fee/sendFee';
 import { chipService } from '../../src/services/pokerchip/ChipService';
 import type { ChipBalance } from '../../src/services/pokerchip/ChipService';
 import {
-  ChipBroadcastRejectedError,
   ChipSweepFeeRaisedError,
   ChipSweepInsufficientFeeError,
 } from '../../src/services/pokerchip/chipErrors';
@@ -306,7 +306,7 @@ const LEAVES_DUST = 'bitcoinChipFeeLeavesDust';
 const FIXED_FEE_SKELETON = 'skeleton 100%x56 r8';
 
 const refusal = () =>
-  new ChipBroadcastRejectedError('sendrawtransaction RPC error -26: min relay fee not met');
+  new EsploraBroadcastRejectedError('sendrawtransaction RPC error -26: min relay fee not met');
 
 const bitcoinFee = (
   swept: ChipBalance = chip(10_000),

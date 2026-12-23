@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAquaTheme } from '../../theme/theme';
 import { AquaParagraphLineHeight } from '../../theme/typography';
 import {
@@ -30,6 +30,7 @@ export const RegionSettingsScreen: React.FC = () => {
   const { theme } = useAquaTheme();
   const navigation = useAppNavigation();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const { hasReturnTo, completeAndReturn } = useReturnTo();
   const { currentWallet } = useApp();
   const { updateRegionAssetPreferences } = useWallet();
@@ -45,9 +46,10 @@ export const RegionSettingsScreen: React.FC = () => {
   // Stable handler - doesn't change when region changes
   const handleSelectRegion = useCallback(
     async (selectedRegion: Region) => {
+      const close = () => (hasReturnTo ? completeAndReturn() : navigation.goBack());
       const previousRegion = regionRef.current;
       if (selectedRegion.iso === previousRegion) {
-        if (hasReturnTo) completeAndReturn();
+        close();
         return;
       }
 
@@ -67,9 +69,7 @@ export const RegionSettingsScreen: React.FC = () => {
         }
       }
 
-      if (hasReturnTo) {
-        completeAndReturn();
-      }
+      close();
     },
     [
       setWalletSetting,
@@ -77,6 +77,7 @@ export const RegionSettingsScreen: React.FC = () => {
       assetPreferences,
       hasReturnTo,
       completeAndReturn,
+      navigation,
       updateRegionAssetPreferences,
     ],
   );
@@ -89,7 +90,7 @@ export const RegionSettingsScreen: React.FC = () => {
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.colors.surfaceBackground }]}
-      edges={['left', 'right', 'bottom']}
+      edges={['left', 'right']}
     >
       <AquaTopAppBar
         title={
@@ -115,6 +116,7 @@ export const RegionSettingsScreen: React.FC = () => {
           onSelectRegion={handleSelectRegion}
           renderItemTrailing={renderItemTrailing}
           selectedIso={region}
+          listContentStyle={{ paddingBottom: insets.bottom }}
         />
       </View>
     </SafeAreaView>

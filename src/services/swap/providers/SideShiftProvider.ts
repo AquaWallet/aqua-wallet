@@ -24,9 +24,16 @@ import {
   ServiceType,
   OrderType,
   GetQuoteParams,
+  isBtcLusdtShiftPair,
 } from '../types';
-import { SwapProviderError, SwapProviderErrorCode, withCrossChainErrorHandling } from '../errors';
-import { readProviderLimitRange } from '../crossChainProviderSelection';
+import {
+  SwapProviderError,
+  SwapProviderErrorCode,
+  classifyPegError,
+  withCrossChainErrorHandling,
+} from '../errors';
+import { readProviderLimitRange, readProviderRate } from '../crossChainProviderSelection';
+import { getPegBitcoinFeeRate } from '../swapLimits';
 import { BaseSwapProvider } from './SwapProviderInterface';
 import type { CrossChainSwapProvider, ProviderAvailability } from './SwapProviderInterface';
 import { TtlCache, type TtlCacheEntry } from '../../../utils/TtlCache';
@@ -41,8 +48,13 @@ import {
   mapSideShiftStatus,
   isSideShiftFinalStatus,
 } from '../sideshift';
-import type { SideShiftClient } from '../sideshift';
+import type { SideShiftClient, SideShiftFixedOrderResponse } from '../sideshift';
+import type { NetworkService } from '../../network/NetworkService';
+import { GdkError, NETWORK_NOT_INITIALIZED } from '../../gdk/errors';
 import { Asset, AssetId } from '../../wallet/types';
+import { walletService } from '../../wallet/WalletService';
+import { feeEstimateService } from '../../fee/FeeEstimateService';
+import { LIQUID_DEFAULT_FEE_RATE } from '../../fee/constants';
 import { logger } from '../../../utils/logger';
 
 const LOG_TAG = 'SideShiftProvider';
@@ -81,6 +93,8 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
   readonly needsAmountForReceive = false;
 
   private client: SideShiftClient;
+  private _liquidNetwork: NetworkService | null = null;
+  private _bitcoinNetwork: NetworkService | null = null;
   private activePolling = new Map<string, PollingEntry>();
 
   private readonly availability = new TtlCache<'permissions', ProviderAvailability>();
@@ -103,7 +117,9 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
   /**
    * Initialize provider
    */
-  initialize(): void {
+  initialize(liquidNetwork: NetworkService, bitcoinNetwork: NetworkService): void {
+    this._liquidNetwork = liquidNetwork;
+    this._bitcoinNetwork = bitcoinNetwork;
     this.ready = true;
     logger.log(LOG_TAG, 'Initialized');
   }
@@ -137,6 +153,7 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
 
   async getQuote(params: GetQuoteParams): Promise<SwapQuote> {
     const { sendAsset, receiveAsset, sendAmount, senderPaysFees = false, mode = 'fixed' } = params;
+    const isWalletDepositPair = isBtcLusdtShiftPair(sendAsset, receiveAsset);
     logger.log(
       LOG_TAG,
       `getQuote: ${sendAsset.ticker} → ${receiveAsset.ticker}, amount=${sendAmount}, senderPaysFees=${senderPaysFees}, mode=${mode}`,
@@ -150,7 +167,7 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
       // Get pair info (rate + limits)
       const pairInfo = await this.client.getPairInfo(fromSideShift.id, toSideShift.id);
 
-      const rate = parseFloat(pairInfo.rate);
+      const rate = readProviderRate({ provider: this.name, rate: parseFloat(pairInfo.rate) });
       const { minAmount, maxAmount } = readProviderLimitRange({
         provider: this.name,
         minAmount: fromSideShiftDecimal(pairInfo.min, sendAsset),
@@ -214,7 +231,7 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
         });
         quoteId = quoteResponse.id;
         quoteExpiresAt = new Date(quoteResponse.expiresAt).getTime();
-        quoteRate = parseFloat(quoteResponse.rate);
+        quoteRate = readProviderRate({ provider: this.name, rate: parseFloat(quoteResponse.rate) });
 
         if (senderPaysFees) {
           // sendAmount = what recipient gets (exact settle amount)
@@ -230,7 +247,7 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
           receiveAmount = fromSideShiftDecimal(quoteResponse.settleAmount, receiveAsset);
           // For fixed-rate orders, serviceFee = total cost (service + network + spread):
           // depositAmount - settleAmount
-          serviceFee = Math.max(0, sendAmount - receiveAmount);
+          serviceFee = isWalletDepositPair ? 0 : Math.max(0, sendAmount - receiveAmount);
           logger.log(
             LOG_TAG,
             `Fixed-rate quote obtained: ${quoteId}, settleAmount=${quoteResponse.settleAmount}`,
@@ -248,6 +265,7 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
         exchangeRate: quoteRate ?? rate,
         networkFee: 0,
         serviceFee,
+        ...(isWalletDepositPair && { includedFeePercent: SIDESHIFT_CONFIG.serviceFeePercent }),
         minAmount,
         maxAmount,
         expiresAt: quoteExpiresAt ?? Date.now() + 30 * 60 * 1000, // 30 minutes fallback
@@ -261,11 +279,131 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
     });
   }
 
+  async createOrder(quote: SwapQuote): Promise<SwapOrder | undefined> {
+    if (!isBtcLusdtShiftPair(quote.sendAsset, quote.receiveAsset)) {
+      return undefined;
+    }
+
+    const [settle, refund] = await Promise.all([
+      this.networkFor(quote.receiveAsset).getReceiveAddress(),
+      this.networkFor(quote.sendAsset).getReceiveAddress(),
+    ]);
+    if (!settle?.address || !refund?.address) {
+      throw new Error('Failed to get the settle or refund address');
+    }
+
+    const shift = await withCrossChainErrorHandling(
+      { provider: this.name, operation: 'orderCreation' },
+      () => this.createPairShift(quote, settle.address, refund.address),
+    );
+
+    const feeRate = this.depositFeeRate(quote.sendAsset);
+    let estimate: { fee: number };
+    try {
+      estimate = await walletService.estimateFee({
+        address: shift.depositAddress,
+        amount: quote.sendAmount,
+        assetId: quote.sendAsset.id,
+        feeRate,
+        sendAll: false,
+      });
+    } catch (error) {
+      throw classifyPegError(error);
+    }
+    logger.log(
+      LOG_TAG,
+      `Shift ${shift.id} opened, deposit fee=${estimate.fee} at ${feeRate} sat/vB`,
+    );
+
+    return {
+      id: this.generateOrderId(),
+      quote: { ...quote, depositTxFee: { amount: estimate.fee, feeRate } },
+      status: SwapFlowState.PENDING_EXECUTION,
+      serviceOrderId: shift.id,
+      depositAddress: shift.depositAddress,
+      settleAddress: settle.address,
+      refundAddress: refund.address,
+      expiresAt: new Date(shift.expiresAt).getTime(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+  }
+
+  private async createPairShift(
+    quote: SwapQuote,
+    settleAddress: string,
+    refundAddress: string,
+  ): Promise<SideShiftFixedOrderResponse> {
+    const quoteData = quote.providerData as SideShiftQuoteProviderData | undefined;
+    const quoteId = quoteData?.sideShiftQuoteId;
+    const quoteExpiresAt = quoteData?.sideShiftQuoteExpiresAt;
+    if (
+      !quoteId ||
+      !quoteExpiresAt ||
+      quoteExpiresAt - Date.now() <= SIDESHIFT_CONFIG.quoteExpiryBufferMs
+    ) {
+      throw new SwapProviderError({
+        code: SwapProviderErrorCode.CROSS_CHAIN_QUOTE_EXPIRED,
+        message: 'Fixed-rate quote is missing or has expired',
+      });
+    }
+
+    const shift = await this.client.createFixedOrder({
+      quoteId,
+      settleAddress,
+      refundAddress,
+      affiliateId: SIDESHIFT_CONFIG.affiliateId,
+    });
+
+    const from = toSideShiftAssetId(quote.sendAsset.id);
+    const to = toSideShiftAssetId(quote.receiveAsset.id);
+    const echoesQuote =
+      shift.quoteId === quoteId &&
+      !!shift.depositAddress &&
+      shift.depositCoin === from.coin &&
+      shift.depositNetwork === from.network &&
+      shift.settleCoin === to.coin &&
+      shift.settleNetwork === to.network &&
+      shift.settleAddress === settleAddress &&
+      shift.refundAddress === refundAddress &&
+      fromSideShiftDecimal(shift.depositAmount, quote.sendAsset) === quote.sendAmount &&
+      fromSideShiftDecimal(shift.settleAmount, quote.receiveAsset) === quote.receiveAmount &&
+      Number.isFinite(new Date(shift.expiresAt).getTime());
+    if (!echoesQuote) {
+      throw new SwapProviderError({
+        code: SwapProviderErrorCode.SWAP_ORDER_MISMATCH,
+        message:
+          `Shift ${shift.id} returned ${shift.depositAmount} ${shift.depositCoin}/` +
+          `${shift.depositNetwork} -> ${shift.settleAmount} ${shift.settleCoin}/` +
+          `${shift.settleNetwork}, expected quote ${quoteId}: ${quote.sendAmount} ${from.id} -> ` +
+          `${quote.receiveAmount} ${to.id}`,
+      });
+    }
+    return shift;
+  }
+
+  private networkFor(asset: Asset): NetworkService {
+    const network = asset.isBTC() ? this._bitcoinNetwork : this._liquidNetwork;
+    if (!network) {
+      throw new GdkError(NETWORK_NOT_INITIALIZED);
+    }
+    return network;
+  }
+
+  private depositFeeRate(asset: Asset): number {
+    return asset.isBTC()
+      ? getPegBitcoinFeeRate(feeEstimateService.getCachedRates())
+      : LIQUID_DEFAULT_FEE_RATE;
+  }
+
   // ============================================
   // SWAP EXECUTION
   // ============================================
 
   async executeSwap(order: SwapOrder): Promise<SwapOrder> {
+    if (isBtcLusdtShiftPair(order.quote.sendAsset, order.quote.receiveAsset)) {
+      return this.executePairDeposit(order);
+    }
     const sendAssetId = order.quote.sendAsset.id;
     const settleAddress = order.settleAddress;
     logger.log(LOG_TAG, `executeSwap: orderId=${order.id}, sendAsset=${sendAssetId}`);
@@ -414,6 +552,75 @@ export class SideShiftProvider extends BaseSwapProvider implements CrossChainSwa
         return result;
       },
     );
+  }
+
+  private async executePairDeposit(order: SwapOrder): Promise<SwapOrder> {
+    const { quote, serviceOrderId, depositAddress, expiresAt } = order;
+    const isLiquidDeposit = !quote.sendAsset.isBTC();
+    let persistedOrderId: string | undefined;
+
+    try {
+      if (!serviceOrderId || !depositAddress || expiresAt === undefined) {
+        throw new Error('Missing shift - order was not created via createOrder');
+      }
+      if (expiresAt - Date.now() <= SIDESHIFT_CONFIG.walletDepositBufferMs) {
+        throw new SwapProviderError({
+          code: SwapProviderErrorCode.CROSS_CHAIN_QUOTE_EXPIRED,
+          message: `Shift ${serviceOrderId} expires too soon to pay its deposit`,
+        });
+      }
+
+      const network = this.networkFor(quote.sendAsset);
+      const feeRate = quote.depositTxFee?.feeRate ?? this.depositFeeRate(quote.sendAsset);
+      const txDetails = await network.createTransaction({
+        addressees: [
+          {
+            address: depositAddress,
+            satoshi: quote.sendAmount,
+            ...(isLiquidDeposit && { asset_id: quote.sendAsset.toLiquidId() }),
+          },
+        ],
+        feeRate,
+        sendAll: false,
+      });
+      logger.log(
+        LOG_TAG,
+        `Deposit tx created: vsize=${txDetails.transaction_vsize}, fee=${txDetails.fee}, rate=${feeRate}`,
+      );
+
+      await this.persistCrossChainOrder({
+        order,
+        serviceOrderId,
+        depositAddress,
+        serviceType: ServiceType.SIDESHIFT,
+        orderType: OrderType.FIXED,
+        feePercent: SIDESHIFT_CONFIG.serviceFeePercent,
+      });
+      persistedOrderId = serviceOrderId;
+
+      const signedTx = await network.signTransaction(txDetails, isLiquidDeposit);
+      const broadcastResult = await network.sendTransaction(signedTx, {
+        kind: 'send',
+        assetId: quote.sendAsset.id,
+        amount: quote.sendAmount,
+        feeAmount: txDetails.fee,
+        createdTx: txDetails,
+      });
+      const txHash = broadcastResult?.txhash || broadcastResult?.txid;
+      logger.log(LOG_TAG, `Deposit for shift ${serviceOrderId} broadcast: ${txHash}`);
+
+      // The deposit has left the wallet: a failed write must not report the swap as failed.
+      await swapOrderStorage
+        .updateStatus(serviceOrderId, SwapOrderStatus.WAITING, { onchainTxHash: txHash })
+        .catch(error =>
+          logger.error(LOG_TAG, `Failed to link the deposit to shift ${serviceOrderId}:`, error),
+        );
+      this.startStatusPolling(serviceOrderId);
+
+      return { ...order, status: SwapFlowState.EXECUTING, txHash, updatedAt: Date.now() };
+    } catch (error) {
+      return this.buildFailedSwapOrder(order, error, classifyPegError, persistedOrderId);
+    }
   }
 
   // ============================================

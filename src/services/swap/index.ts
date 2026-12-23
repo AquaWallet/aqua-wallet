@@ -18,6 +18,7 @@ export {
   getSwapAssetLiquidId,
   isHiddenSwapAsset,
   isMarketOnlySwapPair,
+  isBtcLusdtShiftPair,
   isSwapAssetVisible,
   getDefaultSwapPair,
   getDefaultSwapReceive,
@@ -73,8 +74,10 @@ export {
   buildCrossChainSendFees,
   buildSwapFeeBreakdown,
   swapFeeBreakdownFromOrder,
+  crossChainSendFeesFromOrder,
 } from './swapFeeBreakdown';
 export type {
+  CrossChainSendFeeKind,
   SwapFeeBreakdown,
   SwapFeeComponent,
   SwapFeeDualAmount,

@@ -48,7 +48,7 @@ import {
   ConfirmationSlider,
   type ConfirmationSliderState,
 } from '../../components/send/ConfirmationSlider';
-import { useModal, ModalType } from '../../contexts';
+import { useAppSheets } from '../../contexts';
 import { logger } from '../../utils/logger';
 import { MIN_ANIMATION_DURATION_MS } from '../shared';
 import { getSwapProcessingAnimation, swapAnimationDurationMs } from './processingAnimation';
@@ -80,7 +80,7 @@ export const SwapReviewScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, typeof Routes.SWAP_REVIEW>>();
   const navigation = useAppNavigation();
   const { t } = useTranslation();
-  const { showSwapFailed } = useModal();
+  const { show } = useAppSheets();
   const { pendingOrder } = useSwap();
   const { selectedUnit, selectedCurrency } = route.params;
 
@@ -91,10 +91,12 @@ export const SwapReviewScreen: React.FC = () => {
   useEffect(() => {
     if (!hadOrderOnMount) {
       logger.error(LOG_TAG, 'Reached SwapReviewScreen without a pending order');
-      showSwapFailed(t('somethingWentWrong'));
-      navigation.reset({ index: 0, routes: [{ name: Routes.HOME }] });
+      show(
+        { type: 'swapFailed', message: t('somethingWentWrong') },
+        { after: () => navigation.reset({ index: 0, routes: [{ name: Routes.HOME }] }) },
+      );
     }
-  }, [hadOrderOnMount, navigation, showSwapFailed, t]);
+  }, [hadOrderOnMount, navigation, show, t]);
 
   if (!pendingOrder) {
     return null;
@@ -133,7 +135,7 @@ const SwapReviewContent: React.FC<SwapReviewContentProps> = ({
   const { showToast } = useAquaToast();
   const handleLearnMore = useLaunchUrl(AQUA_PEG_TIMING_URL);
   const [showPegInInfo, setShowPegInInfo] = useState(false);
-  const { showSwapResult, showSwapFailed } = useModal();
+  const { show } = useAppSheets();
   const { executeSwap: executeSwapOrder, clearQuote, clearOrder, updatePendingOrder } = useSwap();
 
   const { serverStatus } = useSideSwapPrice();
@@ -296,14 +298,13 @@ const SwapReviewContent: React.FC<SwapReviewContentProps> = ({
 
           // Atomic swaps settle immediately → "Swap Complete"
           // Peg swaps are async → "Swap Initiated"
-          showSwapResult(
-            swapType === SwapType.ATOMIC_SWAP ? ModalType.SWAP_COMPLETE : ModalType.SWAP_INITIATED,
-            result.serviceOrderId,
+          show(
+            {
+              type: swapType === SwapType.ATOMIC_SWAP ? 'swapComplete' : 'swapInitiated',
+              orderId: result.serviceOrderId,
+            },
+            { after: () => navigation.reset({ index: 0, routes: [{ name: Routes.HOME }] }) },
           );
-          navigation.reset({
-            index: 0,
-            routes: [{ name: Routes.HOME }],
-          });
           return;
         } else {
           // Prefer the typed error so formatError can localize it; fall back to the raw string.
@@ -318,15 +319,15 @@ const SwapReviewContent: React.FC<SwapReviewContentProps> = ({
         }
         if (cancelled) return;
 
-        showSwapFailed(formatError(error), formatErrorDetail(error), {
-          deliverAssetId: fromAsset.id,
-          receiveAssetId: toAsset.id,
-          amount: sendAmount,
-        });
-        navigation.reset({
-          index: 0,
-          routes: [{ name: Routes.HOME }],
-        });
+        show(
+          {
+            type: 'swapFailed',
+            message: formatError(error),
+            detail: formatErrorDetail(error),
+            retry: { deliverAssetId: fromAsset.id, receiveAssetId: toAsset.id, amount: sendAmount },
+          },
+          { after: () => navigation.reset({ index: 0, routes: [{ name: Routes.HOME }] }) },
+        );
       }
     };
 
@@ -338,8 +339,7 @@ const SwapReviewContent: React.FC<SwapReviewContentProps> = ({
     screenState,
     minProcessingDurationMs,
     navigation,
-    showSwapResult,
-    showSwapFailed,
+    show,
     format,
     units,
     selectedUnit,

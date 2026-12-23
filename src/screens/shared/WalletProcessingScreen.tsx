@@ -10,7 +10,7 @@ import { Animated, Easing, View, StyleSheet, StatusBar, useWindowDimensions } fr
 import LottieView, { type AnimationObject } from 'lottie-react-native';
 import { AquaPrimitiveColors } from '../../theme/colors';
 import { useTranslation } from '../../services';
-import { useBlockBackButton, useNavigationBarColor } from '../../hooks';
+import { useBlockBackButton, useNavigationBarIconStyle } from '../../hooks';
 import { DolphinProcessing } from './DolphinProcessing';
 import { RippleProcessing } from './RippleProcessing';
 import { LOADING_DOT_COUNT, LOADING_DOT_STEP_MS } from './LoadingTitle';
@@ -283,8 +283,7 @@ export const WalletProcessingScreen: React.FC<WalletProcessingScreenProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  // Create's animation ends with aquaBlue300 water filling the bottom edge, like the other loaders.
-  useNavigationBarColor(AquaPrimitiveColors.aquaBlue300, 'light');
+  useNavigationBarIconStyle('light');
 
   if (type === WalletProcessType.SWITCH) {
     return <DolphinProcessing title={t('walletProcessingSwitching')} />;

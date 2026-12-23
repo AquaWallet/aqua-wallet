@@ -21,27 +21,27 @@ boltz-client = { git = "https://github.com/SatoshiPortal/boltz-rust.git", tag = 
 electrum-client = { version = "=0.25.2", default-features = false, features = ["use-rustls-ring", "proxy"] }
 
 # UniFFI for generating bindings
-uniffi = { version = "=0.32.2", features = ["cli", "bindgen"] }
+uniffi = { version = "=0.33.0", features = ["cli", "bindgen"] }
 
 # Async runtime
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros"] }
 
 # Serialization
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 # Error handling
 thiserror = "=1.0.69"
-anyhow = "=1.0.104"
+anyhow = "=1.0.105"
 
 # Hex encoding
 hex = "=0.4.3"
 
 # OpenSSL for TLS
-openssl = { version = "=0.10.81", features = ["vendored"] }
+openssl = { version = "=0.10.82", features = ["vendored"] }
 
 [build-dependencies]
-uniffi = { version = "=0.32.2", features = ["build"] }
+uniffi = { version = "=0.33.0", features = ["build"] }
 
 # Patch secp256k1-zkp (same as Flutter)
 [patch.crates-io]

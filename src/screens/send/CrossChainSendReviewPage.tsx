@@ -19,8 +19,9 @@ import {
 } from '../../components';
 import { ConfirmationSlider } from '../../components/send/ConfirmationSlider';
 import { RetryErrorCard } from '../../components/send/RetryErrorCard';
+import { InsufficientBalanceSheet } from '../../components/send/InsufficientBalanceSheet';
 import { SendFeeSection } from '../../components/send/SendFeeSection';
-import { useServiceFeePercentDisplay } from '../../components/swap/useSwapProviderRows';
+import { useCrossChainSendFeeRows } from '../../components/send/useCrossChainSendFeeRows';
 import { useAppNavigation, Routes } from '../../navigation';
 import {
   Asset,
@@ -36,10 +37,8 @@ import {
   getServiceDisplayName,
   captureFiatRateSnapshot,
   useReceiptFee,
-  useExchangeRate,
-  buildCrossChainSendFees,
 } from '../../services';
-import { useLaunchUrl } from '../../hooks';
+import { useAfterHidden, useLaunchUrl } from '../../hooks';
 // imperative storage in the post-broadcast handler; move into the swap service later
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import { swapOrderStorage, SwapOrderStatus } from '../../services/swap/SwapOrderStorage';
@@ -47,8 +46,6 @@ import { getServiceSupportUrl } from '../../config/urls';
 import { logger } from '../../utils/logger';
 
 const LOG_TAG = 'CrossChainSendReviewPage';
-
-const USDT_DISPLAY_STEP = 0.01;
 
 export interface CrossChainSendReviewPageProps {
   deliverAsset: Asset;
@@ -64,6 +61,7 @@ export interface CrossChainSendReviewPageProps {
   onStartProcessing: (executeFn: () => Promise<void>) => void;
   /** True while the tx is broadcasting — spins the confirm slider */
   isProcessing?: boolean;
+  onGoBack: () => void;
 }
 
 // The on-chain L-USDt transaction (GDK, or SideSwap Taxi when the fee is paid in USDt)
@@ -83,6 +81,7 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
   onAddNote,
   onStartProcessing,
   isProcessing = false,
+  onGoBack,
 }) => {
   const { theme } = useAquaTheme();
   const navigation = useAppNavigation();
@@ -91,7 +90,6 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
   const { t } = useTranslation();
   const { sendTransaction, sendTaxiTransaction } = useWallet();
   const receiptFee = useReceiptFee(inputUnit, inputCurrency);
-  const { rate: usdRate, satoshiToFiat: satoshiToUsd } = useExchangeRate(CurrencyCode.USD);
 
   const lusdtAsset = Asset.fromId(AssetId.USDT_LIQUID);
 
@@ -126,88 +124,52 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
   }, [amount, lusdtAsset, format, inputUnit, inputCurrency]);
 
   const providerName = crossChain.serviceType ? getServiceDisplayName(crossChain.serviceType) : '—';
-  const serviceFeePercentDisplay = useServiceFeePercentDisplay(crossChain.feePercent);
   const [isFeeInfoVisible, setFeeInfoVisible] = useState(false);
 
-  // What the provider keeps (deposit − settle) plus the network fee of the picked option, in
-  // L-USDt. An L-BTC fee is priced in USD and taken 1:1 as USDt. `total` is null while still
-  // loading, including the USD rate for an L-BTC fee.
+  const readyFee = fee.status === 'ready' ? fee.selectedFee : null;
+  const feeRows = useCrossChainSendFeeRows(
+    isReady && crossChain.receiveAmount > 0
+      ? {
+          serviceFee: crossChain.serviceFee,
+          networkFee: crossChain.networkFee,
+          sendFeeAmount: readyFee?.feeAmount ?? null,
+          isTaxiFee: readyFee?.build === 'taxi',
+          serviceType: crossChain.serviceType ?? undefined,
+          providerName,
+          feePercent: crossChain.feePercent,
+          deliverAsset,
+          currency: inputCurrency,
+        }
+      : null,
+  );
+
+  // `total` is null while still loading, including the USD rate for an L-BTC fee.
   const getTotalFees = (): {
     total: string | null;
     rows: FeeRow[];
     info: { title: string; message: string } | null;
   } => {
-    if (crossChain.state === 'error') return { total: '—', rows: [], info: null };
-    if (!isReady) return { total: null, rows: [], info: null };
-    if (crossChain.receiveAmount <= 0) return { total: '—', rows: [], info: null };
-
-    const selectedFee = fee.status === 'ready' ? fee.selectedFee : null;
-    let sendNetworkFee: number | null = null;
-    if (selectedFee?.build === 'taxi') {
-      sendNetworkFee = selectedFee.feeAmount;
-    } else if (selectedFee && usdRate !== null) {
-      sendNetworkFee = units.convertToSmallestUnit(satoshiToUsd(selectedFee.feeAmount), lusdtAsset);
+    if (crossChain.state === 'error' || crossChain.state === 'insufficientFunds') {
+      return { total: '—', rows: [], info: null };
     }
+    if (!isReady) return { total: null, rows: [], info: null };
+    if (!feeRows) return { total: '—', rows: [], info: null };
 
-    const formatUsdt = (value: number) =>
-      format.crypto(
-        value,
-        lusdtAsset,
-        undefined,
-        { withTicker: true, compactStablecoin: true, revealSubCent: true },
-        inputCurrency,
-      );
-    const breakdown = buildCrossChainSendFees({
-      serviceFee: crossChain.serviceFee,
-      networkFee: crossChain.networkFee,
-      sendNetworkFee: sendNetworkFee ?? 0,
-      displayStep: units.convertToSmallestUnit(USDT_DISPLAY_STEP, lusdtAsset),
-    });
+    const { explainedRow } = feeRows;
     const network = deliverAsset.getNetworkDisplayName();
-    const providerReportsNetworkFee = crossChain.serviceType === ServiceType.CHANGELLY;
-    const networkFeeShown = breakdown.rows.some(row => row.kind === 'destinationNetwork');
-    const titles = {
-      provider: t('crossChainSendProviderFee', { provider: providerName }),
-      destinationNetwork: t('crossChainSendNetworkFee', { network }),
-      sendNetwork: t('liquidNetworkFee'),
-    };
-    const explainedRow = !providerReportsNetworkFee
-      ? 'provider'
-      : networkFeeShown
-      ? 'destinationNetwork'
-      : null;
-
-    const amountRows = breakdown.rows.map(
-      (row): FeeRow => ({
-        key: row.kind,
-        title: titles[row.kind],
-        amount: formatUsdt(row.amount),
-        emphasized: true,
-        onInfoPress: row.kind === explainedRow ? () => setFeeInfoVisible(true) : undefined,
-      }),
-    );
-    const rateRows: FeeRow[] =
-      providerReportsNetworkFee && crossChain.feePercent > 0
-        ? [
-            {
-              key: 'rate',
-              title: t('crossChainSendProviderFeeRate', { provider: providerName }),
-              amount: serviceFeePercentDisplay,
-              emphasized: true,
-            },
-          ]
-        : [];
-
     const feePending =
       fee.status !== 'ready' ||
       fee.taxiWait?.kind === 'syncing' ||
-      (selectedFee !== null && sendNetworkFee === null);
+      (readyFee !== null && feeRows.total === null);
+    const explained = explainedRow && feeRows.rows.find(row => row.key === explainedRow);
     return {
-      total: sendNetworkFee !== null ? formatUsdt(breakdown.total) : feePending ? null : '—',
-      rows: [...rateRows, ...amountRows],
-      info: explainedRow
+      total: feeRows.total ?? (feePending ? null : '—'),
+      rows: feeRows.rows.map(row =>
+        row.key === explainedRow ? { ...row, onInfoPress: () => setFeeInfoVisible(true) } : row,
+      ),
+      info: explained
         ? {
-            title: titles[explainedRow],
+            title: explained.title,
             message:
               explainedRow === 'destinationNetwork'
                 ? t('crossChainSendNetworkFeeInfo', { network })
@@ -217,6 +179,14 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
     };
   };
   const totalFees = getTotalFees();
+
+  const [isInsufficientBalanceDismissed, setInsufficientBalanceDismissed] = useState(false);
+  const { afterHidden, onHidden } = useAfterHidden();
+
+  const handleInsufficientBalanceGoBack = () => {
+    afterHidden(onGoBack);
+    setInsufficientBalanceDismissed(true);
+  };
 
   const handleCopyAddress = useCallback(() => {
     Clipboard.setString(recipientAddress);
@@ -255,6 +225,7 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
         memo: note,
         fiatRateSnapshot,
         destinationAddress: recipientAddress,
+        orderId: crossChain.orderId || undefined,
       };
       let txId: string;
       let feeAmount: number;
@@ -294,8 +265,8 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
         }
       }
 
-      const feeInAsset = selectedFee.build === 'taxi';
-      const receipt = receiptFee(feeAmount, lusdtAsset, feeInAsset, fiatRateSnapshot, {
+      const isTaxiFee = selectedFee.build === 'taxi';
+      const receipt = receiptFee(feeAmount, lusdtAsset, isTaxiFee, fiatRateSnapshot, {
         approx: false,
       });
       navigation.navigate(Routes.ASSET_SUCCESS, {
@@ -307,9 +278,10 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
         inputCurrency,
         recipientAddress,
         feeAmount,
-        feeInAsset,
+        isTaxiFee,
         ...receipt,
         fiatRateSnapshot,
+        swapOrderId: crossChain.orderId || undefined,
       });
     };
 
@@ -473,6 +445,14 @@ export const CrossChainSendReviewPage: React.FC<CrossChainSendReviewPageProps> =
         intro={totalFees.info?.message ?? ''}
         primaryButtonText={t('commonGotIt')}
         onPrimaryButtonPress={() => setFeeInfoVisible(false)}
+      />
+
+      <InsufficientBalanceSheet
+        visible={crossChain.state === 'insufficientFunds' && !isInsufficientBalanceDismissed}
+        onClose={() => setInsufficientBalanceDismissed(true)}
+        shortOf="transaction"
+        onGoBack={handleInsufficientBalanceGoBack}
+        onHidden={onHidden}
       />
     </SafeAreaView>
   );

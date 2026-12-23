@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   TouchableOpacity,
+  useWindowDimensions,
   View,
   type HostInstance,
 } from 'react-native';
@@ -16,6 +17,8 @@ import { AquaText } from '../Text/AquaText';
 
 const TRIGGER_SIZE = 24;
 const DROPDOWN_OFFSET = 8;
+const DROPDOWN_MIN_WIDTH = 200;
+const SCREEN_EDGE_INSET = 16;
 const HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 
 export interface AquaOverflowMenuItem {
@@ -34,7 +37,8 @@ export const AquaOverflowMenu: React.FC<AquaOverflowMenuProps> = ({ items }) => 
   const { t } = useTranslation();
   const triggerRef = useRef<HostInstance>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [dropdownTop, setDropdownTop] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, right: 0 });
   const pendingActionRef = useRef<(() => void) | null>(null);
 
   if (items.length === 0) {
@@ -42,8 +46,8 @@ export const AquaOverflowMenu: React.FC<AquaOverflowMenuProps> = ({ items }) => 
   }
 
   const open = () => {
-    triggerRef.current?.measureInWindow((_x, y, _width, height) => {
-      setDropdownTop(y + height + DROPDOWN_OFFSET);
+    triggerRef.current?.measureInWindow((x, y, width, height) => {
+      setDropdownPosition({ top: y + height + DROPDOWN_OFFSET, right: windowWidth - (x + width) });
       setIsOpen(true);
     });
   };
@@ -89,7 +93,9 @@ export const AquaOverflowMenu: React.FC<AquaOverflowMenuProps> = ({ items }) => 
               styles.dropdown,
               {
                 backgroundColor: theme.colors.surfacePrimary,
-                top: dropdownTop,
+                top: dropdownPosition.top,
+                right: dropdownPosition.right,
+                maxWidth: windowWidth - dropdownPosition.right - SCREEN_EDGE_INSET,
               },
             ]}
           >
@@ -124,8 +130,7 @@ const styles = StyleSheet.create({
   },
   dropdown: {
     position: 'absolute',
-    right: 16,
-    width: 240,
+    minWidth: DROPDOWN_MIN_WIDTH,
     borderRadius: 8,
     boxShadow: [
       {

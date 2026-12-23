@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAquaTheme } from '../../theme/theme';
 import {
   AQUA_TOP_APP_BAR_CONTENT_TOP,
@@ -58,6 +58,7 @@ export const UnitAndCurrencySettingsScreen: React.FC = () => {
   const { theme } = useAquaTheme();
   const navigation = useAppNavigation();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const { currentWallet } = useApp();
 
   const walletId = currentWallet!.id;
@@ -114,7 +115,7 @@ export const UnitAndCurrencySettingsScreen: React.FC = () => {
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.colors.surfaceBackground }]}
-      edges={['left', 'right', 'bottom']}
+      edges={['left', 'right']}
     >
       <AquaTopAppBar
         title={t('unitAndCurrencySettingsTitle')}
@@ -123,7 +124,7 @@ export const UnitAndCurrencySettingsScreen: React.FC = () => {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 16 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.section}>

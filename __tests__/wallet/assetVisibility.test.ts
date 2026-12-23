@@ -1,5 +1,10 @@
 import { Asset, AssetId } from '../../src/services/wallet/types';
-import { isAssetEnabled } from '../../src/services/wallet/assetUtils';
+import {
+  buildMenuAssetList,
+  compareAssetOrder,
+  isAssetEnabled,
+  isAssetVisible,
+} from '../../src/services/wallet/assetUtils';
 import type { AssetPreferences } from '../../src/services/settings/types';
 
 describe('isAssetEnabled (issue #271 region/manage-assets gate)', () => {
@@ -41,5 +46,32 @@ describe('isAssetEnabled (issue #271 region/manage-assets gate)', () => {
     expect(
       isAssetEnabled(Asset.fromId(AssetId.USDT_LIQUID), { [AssetId.USDT_LIQUID]: { order: -1 } }),
     ).toBe(false);
+  });
+});
+
+describe('isAssetVisible', () => {
+  const depix = Asset.fromId(AssetId.DEPIX);
+
+  it('shows a held regional asset with no pref (restore) or switched off (region change)', () => {
+    const held = new Set([AssetId.DEPIX]);
+    expect(isAssetVisible(depix, {}, held)).toBe(true);
+    expect(isAssetVisible(depix, { [AssetId.DEPIX]: { order: -1 } }, held)).toBe(true);
+    expect(isAssetVisible(depix, { [AssetId.DEPIX]: { order: -3 } }, held)).toBe(true);
+    expect(isAssetVisible(depix, {}, new Set())).toBe(false);
+  });
+
+  it('keeps a held, switched-off asset at its Manage Assets slot in the menus', () => {
+    const assets = [AssetId.DEPIX, AssetId.EURX].map(id => Asset.fromId(id));
+    const prefs: AssetPreferences = {
+      [AssetId.EURX]: { order: 1 },
+      [AssetId.DEPIX]: { order: -3 },
+    };
+    const regionals = buildMenuAssetList(assets, {
+      isVisible: asset => isAssetVisible(asset, prefs, new Set([AssetId.DEPIX])),
+      compareOrder: compareAssetOrder(prefs),
+    })
+      .filter(asset => assets.includes(asset))
+      .map(asset => asset.id);
+    expect(regionals).toEqual([AssetId.EURX, AssetId.DEPIX]);
   });
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { logger } from '../../../utils/logger';
 import { chipService, type ChipBalance } from '../ChipService';
-import { ChipExplorerUnavailableError } from '../chipErrors';
+import { EsploraUnavailableError } from '../../esplora/esploraErrors';
 
 const LOG_TAG = 'useChipBalance';
 
@@ -59,7 +59,7 @@ export function useChipBalance(scanned: string): UseChipBalanceResult {
   return {
     chip: current?.chip,
     error,
-    canRetry: error instanceof ChipExplorerUnavailableError,
+    canRetry: error instanceof EsploraUnavailableError,
     isLoading: current === undefined,
     reread,
   };

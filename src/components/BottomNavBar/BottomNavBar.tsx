@@ -21,18 +21,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAquaTheme } from '../../theme/theme';
 import { directionStyle } from '../../theme/rtl';
 import { useIsRTL } from '../../i18n/useIsRTL';
-import { glassSurfaceShadow } from '../../theme/shadow';
 import { spacing } from '../../theme/spacing';
 import { AquaText } from '../Text/AquaText';
-import { AquaGlassBackdrop } from '../Surface/GlassBackdrop';
+import { AquaGlassPill, GLASS_PILL_BORDER_WIDTH } from '../Surface/GlassPill';
 
 const PILL_HEIGHT = 64;
-const PILL_RADIUS = 32;
-const PILL_BORDER_WIDTH = 1;
-const PILL_CONTENT_INSET = spacing.xs - PILL_BORDER_WIDTH;
+const PILL_CONTENT_INSET = spacing.xs - GLASS_PILL_BORDER_WIDTH;
 const ITEM_GAP = spacing.xs;
 const ITEM_RADIUS = 28;
-const INDICATOR_HEIGHT = PILL_HEIGHT - 2 * (PILL_BORDER_WIDTH + PILL_CONTENT_INSET);
+const INDICATOR_HEIGHT = PILL_HEIGHT - 2 * (GLASS_PILL_BORDER_WIDTH + PILL_CONTENT_INSET);
 const HOME_INDICATOR_BOTTOM_GAP = 21;
 const GESTURE_NAV_MAX_INSET = 24;
 const DRAG_ACTIVATION_OFFSET = 10;
@@ -182,22 +179,16 @@ interface GlassPillProps extends Pick<ViewProps, 'collapsable'> {
 }
 
 const GlassPill: React.FC<GlassPillProps> = ({ children, ref, collapsable }) => {
-  const { theme } = useAquaTheme();
   const bottomGap = useNavBarBottomGap();
 
   return (
-    <View
+    <AquaGlassPill
       ref={ref}
       collapsable={collapsable}
-      style={[
-        styles.container,
-        glassSurfaceShadow,
-        { bottom: bottomGap, borderColor: theme.colors.surfaceBorderSecondary },
-      ]}
+      style={[styles.container, { bottom: bottomGap }]}
     >
-      <AquaGlassBackdrop borderRadius={PILL_RADIUS - PILL_BORDER_WIDTH} />
       {children}
-    </View>
+    </AquaGlassPill>
   );
 };
 
@@ -286,8 +277,6 @@ const styles = StyleSheet.create({
     right: spacing.m1,
     height: PILL_HEIGHT,
     padding: PILL_CONTENT_INSET,
-    borderWidth: PILL_BORDER_WIDTH,
-    borderRadius: PILL_RADIUS,
   },
   indicator: {
     position: 'absolute',

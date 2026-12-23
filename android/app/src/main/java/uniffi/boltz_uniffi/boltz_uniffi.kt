@@ -100,7 +100,15 @@ internal open class ForeignBytes : Structure() {
     class ByValue : ForeignBytes(), Structure.ByValue
 }
 
-// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
 //
 // Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
 // and only in argument position. `lift`, `read`, `write`, and
@@ -110,6 +118,7 @@ internal open class ForeignBytes : Structure() {
 //
 // The provided `ByteBuffer` MUST be direct — only direct buffers have a
 // stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
 // The returned `ForeignBytes.ByValue` is only valid for the duration of
 // the FFI call; the Rust side treats it as a borrow.
 internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
@@ -120,7 +129,8 @@ internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, Forei
         fb.len = remaining
         // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
         // and pass null. The Rust side treats (null, 0) as &[].
-        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
         return fb
     }
 
@@ -262,23 +272,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -290,7 +348,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -307,7 +365,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -318,7 +376,7 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
         callStatus.error_buf = FfiConverterString.lower(err)
@@ -333,7 +391,7 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
@@ -739,69 +797,70 @@ internal object UniffiLib {
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "boltz_uniffi"))
+        uniffiEnsureInitialized()
         
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_boltz_uniffi_fn_clone_lbtclnswap(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_clone_lbtclnswap(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_free_lbtclnswap(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_free_lbtclnswap(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_boltz_uniffi_fn_constructor_lbtclnswap_from_json(`jsonStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_constructor_lbtclnswap_from_json(`jsonStr`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_constructor_lbtclnswap_new_reverse(`mnemonic`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,`index`: Long,`outAmount`: Long,`outAddress`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,`electrumUrl`: RustBuffer.ByValue,`boltzUrl`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`referralId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_constructor_lbtclnswap_new_reverse(`mnemonic`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,`index`: Long,`outAmount`: Long,`outAddress`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,`electrumUrl`: RustBuffer.ByValue,`boltzUrl`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`referralId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_constructor_lbtclnswap_new_submarine(`mnemonic`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,`index`: Long,`invoice`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,`electrumUrl`: RustBuffer.ByValue,`boltzUrl`: RustBuffer.ByValue,`referralId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_constructor_lbtclnswap_new_submarine(`mnemonic`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,`index`: Long,`invoice`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,`electrumUrl`: RustBuffer.ByValue,`boltzUrl`: RustBuffer.ByValue,`referralId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_broadcast_boltz(`ptr`: Long,`signedHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_broadcast_boltz(`ptr`: Long,`signedHex`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_broadcast_local(`ptr`: Long,`signedHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_broadcast_local(`ptr`: Long,`signedHex`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_claim(`ptr`: Long,`outAddress`: RustBuffer.ByValue,`minerFee`: RustBuffer.ByValue,`tryCooperate`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_claim(`ptr`: Long,`outAddress`: RustBuffer.ByValue,`minerFee`: RustBuffer.ByValue,`tryCooperate`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_claim_tx_size(`ptr`: Long,`isCooperative`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_claim_tx_size(`ptr`: Long,`isCooperative`: Byte,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_coop_close_submarine(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_coop_close_submarine(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_blinding_key(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_blinding_key(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_completed_submarine_preimage(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_completed_submarine_preimage(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_invoice(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_invoice(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_keys(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_keys(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_kind(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_kind(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_network(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_network(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_out_amount(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_out_amount(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_preimage(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_preimage(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_script_address(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_get_script_address(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_refund(`ptr`: Long,`outAddress`: RustBuffer.ByValue,`minerFee`: RustBuffer.ByValue,`tryCooperate`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_refund(`ptr`: Long,`outAddress`: RustBuffer.ByValue,`minerFee`: RustBuffer.ByValue,`tryCooperate`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_refund_tx_size(`ptr`: Long,`isCooperative`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_refund_tx_size(`ptr`: Long,`isCooperative`: Byte,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_to_json(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_method_lbtclnswap_to_json(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_func_generate_keypair(`mnemonic`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,`index`: Long,`swapType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_func_generate_keypair(`mnemonic`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,`index`: Long,`swapType`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_func_generate_preimage(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_func_generate_preimage(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_boltz_uniffi_fn_func_init_library(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_boltz_uniffi_fn_func_init_library(uniffi_out_err: Pointer, 
     ): Unit
-    external fun ffi_boltz_uniffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_boltz_uniffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_boltz_uniffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun ffi_boltz_uniffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_boltz_uniffi_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -809,7 +868,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_u8(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_boltz_uniffi_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -817,7 +876,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_i8(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun ffi_boltz_uniffi_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -825,7 +884,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_u16(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_boltz_uniffi_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -833,7 +892,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_i16(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Short
     external fun ffi_boltz_uniffi_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -841,7 +900,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_u32(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_boltz_uniffi_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -849,7 +908,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_i32(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_boltz_uniffi_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -857,7 +916,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_u64(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_boltz_uniffi_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -865,7 +924,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_i64(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_boltz_uniffi_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -873,7 +932,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_f32(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Float
     external fun ffi_boltz_uniffi_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -881,7 +940,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_f64(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Double
     external fun ffi_boltz_uniffi_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -889,7 +948,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_rust_buffer(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_boltz_uniffi_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -897,7 +956,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_boltz_uniffi_rust_future_free_void(`handle`: Long,
     ): Unit
-    external fun ffi_boltz_uniffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_boltz_uniffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
 
         
@@ -905,7 +964,7 @@ internal object UniffiLib {
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 30
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_boltz_uniffi_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
@@ -914,76 +973,76 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_boltz_uniffi_checksum_func_generate_keypair() and 0xFFFF) != 11450) {
+    if ((lib.uniffi_boltz_uniffi_checksum_func_generate_keypair() and 0xFFFF) != 36846) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_func_generate_preimage() and 0xFFFF) != 29486) {
+    if ((lib.uniffi_boltz_uniffi_checksum_func_generate_preimage() and 0xFFFF) != 56788) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_func_init_library() and 0xFFFF) != 36136) {
+    if ((lib.uniffi_boltz_uniffi_checksum_func_init_library() and 0xFFFF) != 27580) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_boltz() and 0xFFFF) != 36472) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_boltz() and 0xFFFF) != 43013) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_local() and 0xFFFF) != 64655) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_local() and 0xFFFF) != 35413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim() and 0xFFFF) != 651) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim() and 0xFFFF) != 50521) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim_tx_size() and 0xFFFF) != 32895) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim_tx_size() and 0xFFFF) != 50656) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_coop_close_submarine() and 0xFFFF) != 24238) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_coop_close_submarine() and 0xFFFF) != 23116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_blinding_key() and 0xFFFF) != 27940) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_blinding_key() and 0xFFFF) != 11799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_completed_submarine_preimage() and 0xFFFF) != 52190) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_completed_submarine_preimage() and 0xFFFF) != 14793) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_id() and 0xFFFF) != 7125) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_id() and 0xFFFF) != 51351) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_invoice() and 0xFFFF) != 13671) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_invoice() and 0xFFFF) != 44946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_keys() and 0xFFFF) != 45311) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_keys() and 0xFFFF) != 23095) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_kind() and 0xFFFF) != 24825) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_kind() and 0xFFFF) != 39949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_network() and 0xFFFF) != 57178) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_network() and 0xFFFF) != 5219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_out_amount() and 0xFFFF) != 58852) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_out_amount() and 0xFFFF) != 28658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_preimage() and 0xFFFF) != 43539) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_preimage() and 0xFFFF) != 47676) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_script_address() and 0xFFFF) != 44198) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_script_address() and 0xFFFF) != 63013) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund() and 0xFFFF) != 29918) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund() and 0xFFFF) != 15805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund_tx_size() and 0xFFFF) != 20233) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund_tx_size() and 0xFFFF) != 36875) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_to_json() and 0xFFFF) != 4968) {
+    if ((lib.uniffi_boltz_uniffi_checksum_method_lbtclnswap_to_json() and 0xFFFF) != 4902) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_from_json() and 0xFFFF) != 22072) {
+    if ((lib.uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_from_json() and 0xFFFF) != 2327) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_reverse() and 0xFFFF) != 21767) {
+    if ((lib.uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_reverse() and 0xFFFF) != 51913) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_submarine() and 0xFFFF) != 26258) {
+    if ((lib.uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_submarine() and 0xFFFF) != 19904) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1113,35 +1172,8 @@ private class UniffiJnaCleanable(
 }
 
 
-// We decide at uniffi binding generation time whether we were
-// using Android or not.
-// There are further runtime checks to chose the correct implementation
-// of the cleaner.
-private fun UniffiCleaner.Companion.create(): UniffiCleaner =
-    try {
-        // For safety's sake: if the library hasn't been run in android_cleaner = true
-        // mode, but is being run on Android, then we still need to think about
-        // Android API versions.
-        // So we check if java.lang.ref.Cleaner is there, and use that…
-        java.lang.Class.forName("java.lang.ref.Cleaner")
-        JavaLangRefCleaner()
-    } catch (e: ClassNotFoundException) {
-        // … otherwise, fallback to the JNA cleaner.
-        UniffiJnaCleaner()
-    }
+private fun UniffiCleaner.Companion.create(): UniffiCleaner = UniffiJnaCleaner()
 
-private class JavaLangRefCleaner : UniffiCleaner {
-    val cleaner = java.lang.ref.Cleaner.create()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class JavaLangRefCleanable(
-    val cleanable: java.lang.ref.Cleaner.Cleanable
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
 
 /**
  * @suppress
@@ -1459,6 +1491,11 @@ open class LbtcLnSwap: Disposable, AutoCloseable, LbtcLnSwapInterface
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
 
     /**
      * Whether the current object has been destroyed and its reference is gone in the Rust side.
@@ -1526,7 +1563,12 @@ open class LbtcLnSwap: Disposable, AutoCloseable, LbtcLnSwapInterface
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_boltz_uniffi_fn_clone_lbtclnswap(handle, status)
+            UniffiLib.uniffi_boltz_uniffi_fn_clone_lbtclnswap(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 

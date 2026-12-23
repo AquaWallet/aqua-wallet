@@ -14,7 +14,7 @@ export enum ExchangeRateSource {
 export const DEFAULT_EXCHANGE_SOURCES: Partial<Record<CurrencyCode, ExchangeRateSource>> = {
   USD: ExchangeRateSource.BITSTAMP,
   EUR: ExchangeRateSource.KRAKEN,
-  CAD: ExchangeRateSource.BULLBITCOIN,
+  CAD: ExchangeRateSource.COINGECKO,
   GBP: ExchangeRateSource.COINGECKO,
   CHF: ExchangeRateSource.COINGECKO,
   AUD: ExchangeRateSource.COINGECKO,

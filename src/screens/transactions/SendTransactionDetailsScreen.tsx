@@ -10,6 +10,7 @@ import {
   AquaButton,
   AquaText,
   AquaLink,
+  FeeRowsCard,
   TransactionCopyableIdRow,
   TransactionCopyIcon,
   TransactionDepositAddressRow,
@@ -35,6 +36,7 @@ import { useAppNavigation, Routes } from '../../navigation';
 import { logger } from '../../utils/logger';
 import { TransactionType, type Transaction } from '../../services/transactions/types';
 import { TransactionDetailsLayout } from './TransactionDetailsLayout';
+import { useCrossChainSendReceiptFees } from './useCrossChainSendReceiptFees';
 
 const LOG_TAG = 'SendTransactionDetails';
 
@@ -108,6 +110,7 @@ export const SendTransactionDetailsScreen: React.FC<Props> = ({
   });
 
   const { proofUrl, openProof } = useProofOfPayment(isLightning ? orderId : undefined);
+  const crossChainFees = useCrossChainSendReceiptFees(details.transaction, !!isReceipt);
 
   return (
     <TransactionDetailsLayout
@@ -281,13 +284,21 @@ export const SendTransactionDetailsScreen: React.FC<Props> = ({
         </TransactionDetailsCard>
 
         {/* Total Fees — hidden in fee mode (the header amount already IS the fee) */}
-        {!isFee && (
-          <TransactionFeesCard
-            feeFiat={details.transaction.feeAmountFiat}
-            feeCrypto={details.transaction.feeFormatted}
-            networkFeeAsset={networkFeeAsset}
-          />
-        )}
+        {!isFee &&
+          (crossChainFees ? (
+            <FeeRowsCard
+              variant="receipt"
+              totalPrimary={crossChainFees.total}
+              rows={crossChainFees.rows}
+            />
+          ) : (
+            <TransactionFeesCard
+              feeFiat={details.transaction.feeAmountFiat}
+              feeCrypto={details.transaction.feeFormatted}
+              networkFeeAsset={networkFeeAsset}
+              isTaxiFee={details.transaction.isTaxiFee}
+            />
+          ))}
       </TransactionMoreDetails>
     </TransactionDetailsLayout>
   );

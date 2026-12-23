@@ -16,7 +16,7 @@ import {
   useAddressValidator,
   useErrorMessage,
   useWallet,
-  useAppSettings,
+  useAssetVisibility,
   buildLiquidSendAssetIds,
 } from '../../services';
 import type { ErrorSheetContent, LnurlPayParams } from '../../services';
@@ -62,10 +62,10 @@ export const SendAssetScreen: React.FC = () => {
   const routeAsset = Asset.fromId(assetId);
 
   const { assets: walletAssets } = useWallet();
-  const { assetPreferences } = useAppSettings();
+  const visibility = useAssetVisibility();
   const liquidAssetChoices = useMemo(
-    () => (assetAutoDetected ? buildLiquidSendAssetIds(walletAssets, assetPreferences) : []),
-    [assetAutoDetected, walletAssets, assetPreferences],
+    () => (assetAutoDetected ? buildLiquidSendAssetIds(walletAssets, visibility) : []),
+    [assetAutoDetected, walletAssets, visibility],
   );
 
   // assetPreferences loads asynchronously from SQLite, and the Address page captures
@@ -512,6 +512,7 @@ export const SendAssetScreen: React.FC = () => {
               }
               onStartProcessing={handleStartProcessing}
               isProcessing={isProcessing}
+              onGoBack={handleBack}
             />
           ) : (
             <SendAssetReviewPage

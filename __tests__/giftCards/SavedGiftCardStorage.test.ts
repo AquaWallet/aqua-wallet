@@ -8,7 +8,7 @@ import {
 
 const makeInput = (over: Partial<SavedGiftCardKey> = {}): SavedGiftCardKey => ({
   walletId: 'wA',
-  provider: 'tbc',
+  provider: 'usebitcoin',
   cardId: 'GiftCard_cea606f25016',
   ...over,
 });
@@ -33,8 +33,8 @@ describe('SavedGiftCardStorage (real SQL via node:sqlite mock)', () => {
     await savedGiftCardStorage.save(makeInput({ walletId: 'wA' }));
     await savedGiftCardStorage.save(makeInput({ walletId: 'wB' }));
 
-    expect(await savedGiftCardStorage.listForWallet('wA', 'tbc')).toHaveLength(1);
-    expect(await savedGiftCardStorage.listForWallet('wB', 'tbc')).toHaveLength(1);
+    expect(await savedGiftCardStorage.listForWallet('wA', 'usebitcoin')).toHaveLength(1);
+    expect(await savedGiftCardStorage.listForWallet('wB', 'usebitcoin')).toHaveLength(1);
     // Same card id, different wallets — the unique key includes wallet_id.
     expect(await countRows('wA')).toBe(1);
   });

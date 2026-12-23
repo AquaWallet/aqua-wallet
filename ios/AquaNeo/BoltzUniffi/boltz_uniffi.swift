@@ -46,6 +46,13 @@ fileprivate extension ForeignBytes {
             data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
         )
     }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
 }
 
 // Converter for `&[u8]` / `[ByRef] bytes` arguments.
@@ -84,6 +91,21 @@ fileprivate enum FfiConverterByRefBytes: FfiConverter {
 
     static func write(_ value: Data, into buf: inout [UInt8]) {
         fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
     }
 }
 
@@ -930,7 +952,7 @@ public func FfiConverterTypeLbtcLnSwap_lift(_ handle: UInt64) throws -> LbtcLnSw
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLbtcLnSwap_lower(_ value: LbtcLnSwap) -> UInt64 {
+@Sendable public func FfiConverterTypeLbtcLnSwap_lower(_ value: LbtcLnSwap) -> UInt64 {
     return FfiConverterTypeLbtcLnSwap.lower(value)
 }
 
@@ -986,7 +1008,7 @@ public func FfiConverterTypeKeyPair_lift(_ buf: RustBuffer) throws -> KeyPair {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeKeyPair_lower(_ value: KeyPair) -> RustBuffer {
+@Sendable public func FfiConverterTypeKeyPair_lower(_ value: KeyPair) -> RustBuffer {
     return FfiConverterTypeKeyPair.lower(value)
 }
 
@@ -1067,7 +1089,7 @@ public func FfiConverterTypeLBtcSwapScriptStr_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLBtcSwapScriptStr_lower(_ value: LBtcSwapScriptStr) -> RustBuffer {
+@Sendable public func FfiConverterTypeLBtcSwapScriptStr_lower(_ value: LBtcSwapScriptStr) -> RustBuffer {
     return FfiConverterTypeLBtcSwapScriptStr.lower(value)
 }
 
@@ -1125,7 +1147,7 @@ public func FfiConverterTypePreImage_lift(_ buf: RustBuffer) throws -> PreImage 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePreImage_lower(_ value: PreImage) -> RustBuffer {
+@Sendable public func FfiConverterTypePreImage_lower(_ value: PreImage) -> RustBuffer {
     return FfiConverterTypePreImage.lower(value)
 }
 
@@ -1202,7 +1224,7 @@ public func FfiConverterTypeBoltzError_lift(_ buf: RustBuffer) throws -> BoltzEr
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeBoltzError_lower(_ value: BoltzError) -> RustBuffer {
+@Sendable public func FfiConverterTypeBoltzError_lower(_ value: BoltzError) -> RustBuffer {
     return FfiConverterTypeBoltzError.lower(value)
 }
 
@@ -1267,7 +1289,7 @@ public func FfiConverterTypeChain_lift(_ buf: RustBuffer) throws -> Chain {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeChain_lower(_ value: Chain) -> RustBuffer {
+@Sendable public func FfiConverterTypeChain_lower(_ value: Chain) -> RustBuffer {
     return FfiConverterTypeChain.lower(value)
 }
 
@@ -1333,7 +1355,7 @@ public func FfiConverterTypeSide_lift(_ buf: RustBuffer) throws -> Side {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSide_lower(_ value: Side) -> RustBuffer {
+@Sendable public func FfiConverterTypeSide_lower(_ value: Side) -> RustBuffer {
     return FfiConverterTypeSide.lower(value)
 }
 
@@ -1399,7 +1421,7 @@ public func FfiConverterTypeSwapType_lift(_ buf: RustBuffer) throws -> SwapType 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSwapType_lower(_ value: SwapType) -> RustBuffer {
+@Sendable public func FfiConverterTypeSwapType_lower(_ value: SwapType) -> RustBuffer {
     return FfiConverterTypeSwapType.lower(value)
 }
 
@@ -1471,7 +1493,7 @@ public func FfiConverterTypeTxFee_lift(_ buf: RustBuffer) throws -> TxFee {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTxFee_lower(_ value: TxFee) -> RustBuffer {
+@Sendable public func FfiConverterTypeTxFee_lower(_ value: TxFee) -> RustBuffer {
     return FfiConverterTypeTxFee.lower(value)
 }
 
@@ -1558,82 +1580,82 @@ private enum InitializationResult {
 // the code inside is only computed once.
 private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 30
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_boltz_uniffi_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_func_generate_keypair() != 11450) {
+    if (uniffi_boltz_uniffi_checksum_func_generate_keypair() != 36846) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_func_generate_preimage() != 29486) {
+    if (uniffi_boltz_uniffi_checksum_func_generate_preimage() != 56788) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_func_init_library() != 36136) {
+    if (uniffi_boltz_uniffi_checksum_func_init_library() != 27580) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_boltz() != 36472) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_boltz() != 43013) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_local() != 64655) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_broadcast_local() != 35413) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim() != 651) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim() != 50521) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim_tx_size() != 32895) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_claim_tx_size() != 50656) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_coop_close_submarine() != 24238) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_coop_close_submarine() != 23116) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_blinding_key() != 27940) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_blinding_key() != 11799) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_completed_submarine_preimage() != 52190) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_completed_submarine_preimage() != 14793) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_id() != 7125) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_id() != 51351) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_invoice() != 13671) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_invoice() != 44946) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_keys() != 45311) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_keys() != 23095) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_kind() != 24825) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_kind() != 39949) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_network() != 57178) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_network() != 5219) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_out_amount() != 58852) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_out_amount() != 28658) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_preimage() != 43539) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_preimage() != 47676) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_script_address() != 44198) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_get_script_address() != 63013) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund() != 29918) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund() != 15805) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund_tx_size() != 20233) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_refund_tx_size() != 36875) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_to_json() != 4968) {
+    if (uniffi_boltz_uniffi_checksum_method_lbtclnswap_to_json() != 4902) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_from_json() != 22072) {
+    if (uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_from_json() != 2327) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_reverse() != 21767) {
+    if (uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_reverse() != 51913) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_submarine() != 26258) {
+    if (uniffi_boltz_uniffi_checksum_constructor_lbtclnswap_new_submarine() != 19904) {
         return InitializationResult.apiChecksumMismatch
     }
 

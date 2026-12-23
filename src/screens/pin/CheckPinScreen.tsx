@@ -6,7 +6,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { BiometricPromptBlur, PinEntryView, useAquaToast } from '../../components';
 import { useAppNavigation, Routes } from '../../navigation';
 import { usePinAuth, useTranslation } from '../../services';
-import { useBlockNavigation, useNavigationBarColor } from '../../hooks';
+import { useBlockNavigation, useNavigationBarIconStyle } from '../../hooks';
 import { AquaPrimitiveColors } from '../../theme/colors';
 import { logger } from '../../utils/logger';
 
@@ -37,7 +37,7 @@ export const CheckPinScreen: React.FC = () => {
   // Prevent exit during verification so a late success cannot unlock after leaving.
   const allowExit = useBlockNavigation(!canCancel || isVerifying);
 
-  useNavigationBarColor(AquaPrimitiveColors.aquaBlue300, 'light');
+  useNavigationBarIconStyle('light');
 
   const handleSuccess = useCallback(async () => {
     allowExit();

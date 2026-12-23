@@ -16,4 +16,6 @@ export interface RemoteSetupConfig {
    */
   base_urls?: Record<string, string>;
   flags: RemoteSetupFlag[];
+  /** The tiles of the region sent, or of the base setup. Checked by `parseMarketplaceTiles`. */
+  marketplace_tiles?: unknown;
 }

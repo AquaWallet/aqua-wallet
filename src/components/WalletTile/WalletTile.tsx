@@ -6,11 +6,8 @@ import { AquaIcon } from '../Icon/AquaIcon';
 import { AquaSkeleton } from '../AquaSkeleton';
 import { useDirectionStyle, forceLTRText, FORCE_LTR_TEXT_STYLE } from '../../theme/rtl';
 import { MaskableText } from '../MaskableText/MaskableText';
-import { glassSurfaceShadow } from '../../theme/shadow';
 import { spacing } from '../../theme/spacing';
-import { AquaGlassBackdrop } from '../Surface/GlassBackdrop';
-
-const GLASS_BORDER_WIDTH = 1;
+import { AquaGlassPill, GLASS_PILL_BORDER_WIDTH } from '../Surface/GlassPill';
 
 export interface WalletTileProps {
   walletName: string;
@@ -72,19 +69,11 @@ export const WalletTile: React.FC<WalletTileProps> = ({
   );
 
   return (
-    <View
-      style={[
-        styles.glass,
-        glassSurfaceShadow,
-        { borderColor: theme.colors.surfaceBorderSecondary },
-        style,
-      ]}
-    >
-      <AquaGlassBackdrop borderRadius={spacing.m3 - GLASS_BORDER_WIDTH} />
+    <AquaGlassPill style={style}>
       <TouchableOpacity onPress={onWalletPressed} disabled={!onWalletPressed} activeOpacity={0.7}>
         {content}
       </TouchableOpacity>
-    </View>
+    </AquaGlassPill>
   );
 };
 
@@ -92,14 +81,10 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: spacing.s - GLASS_BORDER_WIDTH,
-    paddingBottom: spacing.s - GLASS_BORDER_WIDTH,
-    paddingStart: spacing.m1 - GLASS_BORDER_WIDTH,
-    paddingEnd: spacing.s - GLASS_BORDER_WIDTH,
-  },
-  glass: {
-    borderRadius: spacing.m3,
-    borderWidth: GLASS_BORDER_WIDTH,
+    paddingTop: spacing.s - GLASS_PILL_BORDER_WIDTH,
+    paddingBottom: spacing.s - GLASS_PILL_BORDER_WIDTH,
+    paddingStart: spacing.m1 - GLASS_PILL_BORDER_WIDTH,
+    paddingEnd: spacing.s - GLASS_PILL_BORDER_WIDTH,
   },
   nameContainer: {
     flex: 1,

@@ -1,5 +1,6 @@
 import { accountService } from '../account';
-import { LIQUID_DEFAULT_FEE_RATE } from '../fee/constants';
+import type { SendFeeOption } from '../fee/sendFee';
+import { sideswapPayjoinService } from '../swap/sideswap/payjoin/SideswapPayjoinService';
 import { walletService } from '../wallet/WalletService';
 import { AssetId, type Asset } from '../wallet/types';
 import { logger } from '../../utils/logger';
@@ -18,8 +19,33 @@ const PAYMENT_ASSET_TICKERS: Partial<Record<AssetId, PaymentAssetTicker>> = {
   [AssetId.USDT_LIQUID]: 'USDt',
 };
 
-class LnAddressEditService {
+export interface LnAddressEditDeps {
+  withClient: <T>(
+    walletId: string,
+    fn: (client: Jan3LightningAddressesClient) => Promise<T>,
+  ) => Promise<T>;
+  signLiquidTransaction: typeof walletService.signLiquidTransaction;
+  createTaxiTransaction: typeof sideswapPayjoinService.createTaxiTransaction;
+  refreshProfile: (walletId: string) => Promise<unknown>;
+}
+
+const DEFAULT_DEPS: LnAddressEditDeps = {
+  withClient: (walletId, fn) =>
+    accountService.withAuth(walletId, token =>
+      fn(new Jan3LightningAddressesClient(async () => token)),
+    ),
+  signLiquidTransaction: params => walletService.signLiquidTransaction(params),
+  createTaxiTransaction: params => sideswapPayjoinService.createTaxiTransaction(params),
+  refreshProfile: walletId => accountService.refreshProfile(walletId),
+};
+
+export class LnAddressEditService {
   private static instance: LnAddressEditService;
+  private readonly deps: LnAddressEditDeps;
+
+  constructor(deps: Partial<LnAddressEditDeps> = {}) {
+    this.deps = { ...DEFAULT_DEPS, ...deps };
+  }
 
   static getInstance(): LnAddressEditService {
     if (!LnAddressEditService.instance) {
@@ -32,10 +58,7 @@ class LnAddressEditService {
     walletId: string,
     fn: (client: Jan3LightningAddressesClient) => Promise<T>,
   ): Promise<T> {
-    return accountService.withAuth(walletId, async token => {
-      const client = new Jan3LightningAddressesClient(async () => token);
-      return fn(client);
-    });
+    return this.deps.withClient(walletId, fn);
   }
 
   async getUsernameUpdateProduct(walletId: string): Promise<LiquidWalletProduct | null> {
@@ -68,24 +91,58 @@ class LnAddressEditService {
     );
   }
 
+  /** Does not broadcast: JAN3 does. */
   async submitPayment(
     walletId: string,
     paymentRequest: LnPaymentRequest,
     asset: Asset,
+    fee: SendFeeOption,
   ): Promise<void> {
-    const rawTx = await walletService.signLiquidTransaction({
-      address: paymentRequest.address,
-      amount: paymentRequest.amount,
-      assetId: asset.id,
-      feeRate: LIQUID_DEFAULT_FEE_RATE,
-    });
-
-    await this.withClient(walletId, client =>
-      client.submitRawTx({ payment_id: paymentRequest.paymentId, raw_tx: rawTx }),
-    );
-
-    await accountService.refreshProfile(walletId);
+    const txHex = await this.signPayment(walletId, paymentRequest, asset, fee);
+    await this.submitRawTx(walletId, paymentRequest.paymentId, txHex);
+    await this.deps.refreshProfile(walletId);
     logger.info(LOG_TAG, 'Lightning address changed successfully');
+  }
+
+  private async signPayment(
+    walletId: string,
+    paymentRequest: LnPaymentRequest,
+    asset: Asset,
+    fee: SendFeeOption,
+  ): Promise<string> {
+    const { address, amountBaseUnits: amount } = paymentRequest;
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new Error(`Invalid payment request amount: ${String(amount)}`);
+    }
+    if (PAYMENT_ASSET_TICKERS[asset.id] !== paymentRequest.assetTicker) {
+      throw new Error(
+        `Payment request is for ${String(paymentRequest.assetTicker)}, not ${asset.id}`,
+      );
+    }
+
+    if (fee.build === 'taxi') {
+      const { txHex } = await this.deps.createTaxiTransaction({
+        amount,
+        address,
+        sendAll: false,
+        approvedFee: fee.feeAmount,
+        walletId,
+      });
+      return txHex;
+    }
+
+    return this.deps.signLiquidTransaction({
+      address,
+      amount,
+      assetId: asset.id,
+      feeRate: fee.feeRate,
+    });
+  }
+
+  private submitRawTx(walletId: string, paymentId: string, rawTx: string): Promise<void> {
+    return this.withClient(walletId, client =>
+      client.submitRawTx({ payment_id: paymentId, raw_tx: rawTx }),
+    );
   }
 }
 

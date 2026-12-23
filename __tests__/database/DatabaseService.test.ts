@@ -278,6 +278,25 @@ describe('DatabaseService core (real SQL via node:sqlite mock)', () => {
       ).resolves.toEqual([]);
     });
 
+    it('adds the stored claim column to an install stamped below it', async () => {
+      const step = MIGRATIONS.find(m => m.statements.some(stmt => stmt.includes('claim_tx_hex')));
+      expect(step).toBeDefined();
+
+      await databaseService.mutate([TABLES.swapOrders], async tx => {
+        tx.execute(`ALTER TABLE ${TABLES.swapOrders} DROP COLUMN claim_tx_hex`);
+      });
+      await expect(
+        databaseService.query(`SELECT claim_tx_hex FROM ${TABLES.swapOrders}`),
+      ).rejects.toBeDefined();
+
+      await databaseService.mutate([TABLES.swapOrders], async tx => {
+        for (const statement of step!.statements) tx.execute(statement);
+      });
+      await expect(
+        databaseService.query(`SELECT claim_tx_hex FROM ${TABLES.swapOrders}`),
+      ).resolves.toEqual([]);
+    });
+
     it('creates gift card orders with their upsert key on an install stamped below them', async () => {
       const step = MIGRATIONS.find(m =>
         m.statements.some(stmt =>
@@ -393,6 +412,58 @@ describe('DatabaseService core (real SQL via node:sqlite mock)', () => {
         { order_id: 'invalid-already-refunded', status: 'invalid' },
         { order_id: 'invalid-nothing-locked', status: 'invalid' },
         { order_id: 'locked-invalid', status: 'failed' },
+      ]);
+    });
+
+    it('reopens a completed Lightning receive that has no claim on record and leaves the rest', async () => {
+      const repair = MIGRATIONS.flatMap(step => step.statements).find(stmt =>
+        stmt.includes("status = 'claiming'"),
+      );
+      expect(repair).toBeDefined();
+
+      const lightning =
+        "swap_type = 'lightning_swap', service_type = 'boltz', status = 'completed'";
+      await databaseService.mutate([TABLES.swapOrders], async tx => {
+        for (const id of [
+          'receive-unclaimed',
+          'receive-claimed',
+          'send',
+          'receive-failed',
+          'peg',
+        ]) {
+          insertSwapOrder(tx, id);
+        }
+        tx.execute(
+          `UPDATE ${TABLES.swapOrders} SET ${lightning}, from_asset = 'lightning'
+            WHERE order_id IN ('receive-unclaimed', 'receive-claimed', 'receive-failed')`,
+        );
+        tx.execute(
+          `UPDATE ${TABLES.swapOrders} SET claim_tx_hash = 'claim'
+            WHERE order_id = 'receive-claimed'`,
+        );
+        tx.execute(
+          `UPDATE ${TABLES.swapOrders} SET status = 'failed' WHERE order_id = 'receive-failed'`,
+        );
+        tx.execute(
+          `UPDATE ${TABLES.swapOrders} SET ${lightning}, to_asset = 'lightning'
+            WHERE order_id = 'send'`,
+        );
+        tx.execute(`UPDATE ${TABLES.swapOrders} SET status = 'completed' WHERE order_id = 'peg'`);
+      });
+
+      await databaseService.mutate([TABLES.swapOrders], async tx => {
+        tx.execute(repair!);
+      });
+
+      const statuses = await databaseService.query(
+        `SELECT order_id, status FROM ${TABLES.swapOrders} ORDER BY order_id`,
+      );
+      expect(statuses).toEqual([
+        { order_id: 'peg', status: 'completed' },
+        { order_id: 'receive-claimed', status: 'completed' },
+        { order_id: 'receive-failed', status: 'failed' },
+        { order_id: 'receive-unclaimed', status: 'claiming' },
+        { order_id: 'send', status: 'completed' },
       ]);
     });
 

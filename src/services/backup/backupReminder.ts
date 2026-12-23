@@ -45,3 +45,20 @@ export function applyBackupReminderSkip(
 export function isNewLoadAfterBackground(backgroundedAt: number, now: number): boolean {
   return now - backgroundedAt >= BACKUP_REMINDER_NEW_LOAD_AFTER_MS;
 }
+
+export type BackupReminderCountdown =
+  | { status: 'backedUp' }
+  | { status: 'noFunds' }
+  | { status: 'pending'; remainingMs: number };
+
+export function getBackupReminderCountdown(
+  state: BackupReminderState,
+  now: number,
+): BackupReminderCountdown {
+  if (state.isBackedUp) return { status: 'backedUp' };
+  if (!state.hasReceivedFunds) return { status: 'noFunds' };
+  if (isBackupReminderDue(state, now) || state.snoozedUntil === null) {
+    return { status: 'pending', remainingMs: 0 };
+  }
+  return { status: 'pending', remainingMs: state.snoozedUntil - now };
+}

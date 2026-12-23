@@ -2,6 +2,7 @@ import { TransactionPriority } from './types';
 import type { FeeRates } from './types';
 import {
   BITCOIN_MIN_FEE_RATE,
+  ESTIMATED_BITCOIN_SEND_VSIZE,
   ESTIMATED_LIQUID_SEND_NETWORK_FEE,
   LIQUID_DEFAULT_FEE_RATE,
 } from './constants';
@@ -40,7 +41,7 @@ export type SendFeeOption = {
   feeAmount: number;
   /**
    * Can actually pay. lbtc: a real GDK estimate exists AND the L-BTC balance covers it.
-   * tier/custom: the BTC balance covers the fee (tiers are always true, unaffordable ones are omitted).
+   * tier/custom: the fee fits `feeBudget` (tiers are always true, unaffordable ones are omitted).
    * taxi: sendAll ? assetBalance > taxiFee : assetBalance >= amount + taxiFee.
    */
   isEnabled: boolean;
@@ -56,8 +57,15 @@ export type SendFeeOption = {
 );
 
 export type SendFeeQuoteError =
-  /** The estimate worked but nothing can pay. BTC: cheapest tier above the balance; Liquid: neither L-BTC nor Taxi. */
-  | { kind: 'insufficientFee'; feeAssetId: AssetId; balance: number; required: number }
+  /** Nothing can pay. BTC: amount + the cheapest fee (fee alone for a sweep) exceeds the balance; Liquid: neither L-BTC nor Taxi. */
+  | {
+      kind: 'insufficientFee';
+      feeAssetId: AssetId;
+      balance: number;
+      /** null when GDK found the send short but the estimate fits the balance. */
+      required: number | null;
+      requiredIsEstimate?: boolean;
+    }
   /** GDK (or the rates fetch) failed and nothing else can pay. */
   | { kind: 'estimateFailed'; cause: unknown };
 
@@ -98,20 +106,18 @@ export interface SendFeeQuote {
   /** sendAll only: GDK's greedy output, plus its fee when the fee is paid in the sent asset (BTC, L-BTC). */
   sweepTotal: number | null;
   networkFeeAssetId: AssetId;
-  networkFeeAssetBalance: number;
+  /** BTC: what is left for the fee after the amount (the whole balance for a sweep). */
+  feeBudget: number;
   /** The BTC tier rates the options were priced with; null for Liquid. */
   rates: FeeRates | null;
   /** [economy?, standard, priority?] (a tier sharing Standard's rate is dropped, unaffordable tiers omitted) or [lbtc, taxi?]. */
   options: SendFeeOption[];
-  /** BTC: Standard, else the cheapest affordable tier. Liquid: first enabled option. Null when `error` is set. */
+  /** BTC: Standard, else the cheapest affordable tier. Liquid: first enabled option. Null on `error` or when only a custom rate fits. */
   defaultChoice: FeeChoice | null;
   /** Floor for a custom rate; null when custom rates are not offered (Liquid, or no vsize). */
   minCustomFeeRate: number | null;
   error: SendFeeQuoteError | null;
 }
-
-/** What a BTC rate, tier or custom, may go down to. */
-export type CustomFeeFloor = 'networkMinimum' | 'standard';
 
 /** Raw facts the orchestrator gathers; the resolver is a pure function of these. */
 export interface SendFeeQuoteInputs {
@@ -128,8 +134,6 @@ export interface SendFeeQuoteInputs {
   networkFeeAssetBalance: number;
   /** Spendable balance of the sent asset (Taxi affordability). */
   assetBalance: number;
-  /** BTC only; defaults to 'networkMinimum'. */
-  customFeeFloor?: CustomFeeFloor;
 }
 
 /** The fastest tier a BTC rate keeps up with; null below Economy, which has no expected time. */
@@ -201,7 +205,6 @@ export function resolveSendFeeQuote(inputs: SendFeeQuoteInputs): SendFeeQuote {
     taxiFee,
     networkFeeAssetBalance,
     assetBalance,
-    customFeeFloor = 'networkMinimum',
   } = inputs;
   const networkFeeAssetId = feeAssetIdFor(asset);
   const usable = gdkEstimate !== null && gdkEstimate.vsize > 0;
@@ -210,17 +213,25 @@ export function resolveSendFeeQuote(inputs: SendFeeQuoteInputs): SendFeeQuote {
     sendAll && usable && gdkEstimate.sendAmount > 0
       ? gdkEstimate.sendAmount + (networkFeeAssetId === asset.id ? gdkEstimate.fee : 0)
       : null;
+  const reservedForAmount = networkFeeAssetId === asset.id && !sendAll ? amount : 0;
   const base = {
     vsize,
     sweepTotal,
     networkFeeAssetId,
-    networkFeeAssetBalance,
+    feeBudget: networkFeeAssetBalance - reservedForAmount,
     rates: asset.isBTC() ? rates : null,
   };
 
   if (asset.isBTC()) {
-    if (vsize === null || rates === null) {
-      const cause = vsize === null ? gdkError ?? new Error('no vsize') : new Error('no fee rates');
+    // GDK sizes nothing unaffordable: the dry run fails, or is skipped at a zero balance.
+    const shortOfFunds =
+      vsize === null &&
+      (isInsufficientFundsError(gdkError) ||
+        (gdkEstimate === null && !gdkError && !(networkFeeAssetBalance > 0)));
+    const pricingVsize = vsize ?? (shortOfFunds ? ESTIMATED_BITCOIN_SEND_VSIZE : null);
+    if (pricingVsize === null || rates === null) {
+      const cause =
+        pricingVsize === null ? gdkError ?? new Error('no vsize') : new Error('no fee rates');
       return {
         ...base,
         options: [],
@@ -232,14 +243,12 @@ export function resolveSendFeeQuote(inputs: SendFeeQuoteInputs): SendFeeQuote {
     const tier = (priority: TransactionPriority): Extract<SendFeeOption, { build: 'gdk' }> => ({
       choice: { kind: 'tier', priority },
       feeAssetId: networkFeeAssetId,
-      feeAmount: feeForRate(rates[priority], vsize),
+      feeAmount: feeForRate(rates[priority], pricingVsize),
       isEnabled: true,
       build: 'gdk',
       feeRate: rates[priority],
       speed: priority,
     });
-    const floor =
-      customFeeFloor === 'standard' ? rates[TransactionPriority.STANDARD] : rates.minimum;
     const standard = tier(TransactionPriority.STANDARD);
     // A quiet mempool gives neighbouring tiers the same rate; Standard is the one kept.
     const visible = [
@@ -248,22 +257,29 @@ export function resolveSendFeeQuote(inputs: SendFeeQuoteInputs): SendFeeQuote {
       tier(TransactionPriority.PRIORITY),
     ].filter(
       option =>
-        option === standard || (option.feeRate !== standard.feeRate && option.feeRate >= floor),
+        option === standard ||
+        (option.feeRate !== standard.feeRate && option.feeRate >= rates.minimum),
     );
-    const options = visible.filter(option => option.feeAmount <= networkFeeAssetBalance);
+    const options = shortOfFunds
+      ? []
+      : visible.filter(option => option.feeAmount <= base.feeBudget);
+    // The minimum custom rate sets the shortfall, so the Custom tile stays when no tier fits.
+    const cheapestFee = Math.min(visible[0].feeAmount, feeForRate(rates.minimum, pricingVsize));
+    const required = reservedForAmount + cheapestFee;
     return {
       ...base,
       options,
       defaultChoice: defaultTierChoice(options),
-      minCustomFeeRate: floor,
+      minCustomFeeRate: vsize === null ? null : rates.minimum,
       error:
-        options.length > 0
+        options.length > 0 || (vsize !== null && required <= networkFeeAssetBalance)
           ? null
           : {
               kind: 'insufficientFee',
               feeAssetId: networkFeeAssetId,
               balance: networkFeeAssetBalance,
-              required: visible[0].feeAmount,
+              required: required > networkFeeAssetBalance ? required : null,
+              requiredIsEstimate: shortOfFunds,
             },
     };
   }
@@ -320,7 +336,7 @@ export function applyFeeChoice(quote: SendFeeQuote, choice: FeeChoice): SendFeeO
       choice,
       feeAssetId: quote.networkFeeAssetId,
       feeAmount,
-      isEnabled: feeAmount <= quote.networkFeeAssetBalance,
+      isEnabled: feeAmount <= quote.feeBudget,
       build: 'gdk',
       feeRate: choice.feeRate,
       speed: tierForFeeRate(choice.feeRate, quote.rates),

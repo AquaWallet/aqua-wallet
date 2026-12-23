@@ -17,7 +17,10 @@ import type {
   TaxiWait,
 } from '../../src/services/fee/sendFee';
 import { TransactionPriority } from '../../src/services/fee/types';
-import { LIQUID_DEFAULT_FEE_RATE } from '../../src/services/fee/constants';
+import {
+  ESTIMATED_BITCOIN_SEND_VSIZE,
+  LIQUID_DEFAULT_FEE_RATE,
+} from '../../src/services/fee/constants';
 import { GdkError } from '../../src/services/gdk/errors';
 import { Asset, AssetId } from '../../src/services/wallet/types';
 
@@ -131,12 +134,12 @@ describe('resolveSendFeeQuote: Bitcoin', () => {
     expect(quote.error).toBeNull();
   });
 
-  it('omits a tier the balance cannot afford', () => {
-    const quote = bitcoin({ networkFeeAssetBalance: 2_000 });
+  it('offers a tier only when amount + fee fits the balance; a sweep needs the fee alone', () => {
+    const choices = (sendAll: boolean) =>
+      bitcoin({ sendAll, networkFeeAssetBalance: 3_000 }).options.map(option => option.choice);
 
-    expect(quote.options.map(option => option.choice)).toEqual([STANDARD]);
-    expect(quote.defaultChoice).toEqual(STANDARD);
-    expect(quote.error).toBeNull();
+    expect(choices(false)).toEqual([STANDARD]); // 1 000 + 2 820 > 3 000
+    expect(choices(true)).toEqual([STANDARD, PRIORITY]);
   });
 
   it("drops Priority when its rate equals Standard's", () => {
@@ -152,17 +155,78 @@ describe('resolveSendFeeQuote: Bitcoin', () => {
     expect(quote.options.map(option => option.choice)).toEqual([STANDARD]);
   });
 
-  it('none affordable -> insufficientFee with required = feeForRate(standard, vsize)', () => {
-    const quote = bitcoin({ networkFeeAssetBalance: 100 });
+  it.each([
+    ['a send', false, 2_000], // 1 000 + 423 at 3 Sat/vB fits
+    ['a sweep', true, 500],
+  ])(
+    'no tier fits %s but the minimum rate does -> no error, only a custom rate',
+    (_case, sendAll, balance) => {
+      const quote = bitcoin({ sendAll, networkFeeAssetBalance: balance });
+
+      expect(quote.options).toEqual([]);
+      expect(quote.defaultChoice).toBeNull();
+      expect(quote.minCustomFeeRate).toBe(3);
+      expect(quote.error).toBeNull();
+      expect(applyFeeChoice(quote, { kind: 'custom', feeRate: 3 })?.isEnabled).toBe(true);
+    },
+  );
+
+  it('not even the minimum rate fits -> insufficientFee, required = amount + minimum-rate fee', () => {
+    const quote = bitcoin({ networkFeeAssetBalance: 1_422 });
 
     expect(quote.options).toEqual([]);
     expect(quote.defaultChoice).toBeNull();
     expect(quote.error).toEqual({
       kind: 'insufficientFee',
       feeAssetId: AssetId.BTC,
-      balance: 100,
-      required: 1_692,
+      balance: 1_422,
+      required: 1_423,
+      requiredIsEstimate: false,
     });
+    expect(bitcoin({ networkFeeAssetBalance: 1_423 }).error).toBeNull();
+    expect(bitcoin({ sendAll: true, networkFeeAssetBalance: 100 }).error).toMatchObject({
+      required: 423,
+    });
+  });
+
+  it('a tier cheaper than the minimum custom rate sets required', () => {
+    const rates = {
+      [TransactionPriority.ECONOMY]: 2,
+      [TransactionPriority.STANDARD]: 2,
+      [TransactionPriority.PRIORITY]: 5,
+      minimum: 4,
+    };
+
+    expect(bitcoin({ rates, networkFeeAssetBalance: 1_200 }).error).toMatchObject({
+      required: 1_282, // 1 000 + Standard 2 x 141, below the minimum rate's 564
+    });
+  });
+
+  it('GDK cannot size an unaffordable send -> insufficientFee at the minimum rate and the typical vsize', () => {
+    const estimated = 1_000 + RATES.minimum * ESTIMATED_BITCOIN_SEND_VSIZE;
+    const short = (networkFeeAssetBalance: number) =>
+      bitcoin({
+        gdkEstimate: null,
+        gdkError: new GdkError('id_insufficient_funds'),
+        networkFeeAssetBalance,
+      });
+
+    expect(short(1_400).minCustomFeeRate).toBeNull();
+    expect(short(1_400).error).toEqual({
+      kind: 'insufficientFee',
+      feeAssetId: AssetId.BTC,
+      balance: 1_400,
+      required: estimated,
+      requiredIsEstimate: true,
+    });
+    // Zero balance: the dry run is skipped.
+    expect(bitcoin({ gdkEstimate: null, networkFeeAssetBalance: 0 }).error).toMatchObject({
+      kind: 'insufficientFee',
+      required: estimated,
+    });
+    // GDK's refusal wins over an estimate within the balance, which cannot name the shortfall.
+    expect(short(estimated).options).toEqual([]);
+    expect(short(estimated).error).toMatchObject({ kind: 'insufficientFee', required: null });
   });
 
   it('no usable estimate -> estimateFailed with empty options', () => {
@@ -197,31 +261,10 @@ describe('resolveSendFeeQuote: Bitcoin', () => {
     });
 
     expect(quote.sweepTotal).toBe(38_021);
-    expect(quote.sweepTotal).toBe(quote.networkFeeAssetBalance);
   });
 
-  it('floors a custom rate at the network minimum, below Standard', () => {
+  it('floors a custom rate at the network minimum', () => {
     expect(bitcoin().minCustomFeeRate).toBe(3);
-  });
-
-  it("floors a custom rate at Standard when asked to (a gift card's expiring payment request)", () => {
-    expect(bitcoin({ customFeeFloor: 'standard' }).minCustomFeeRate).toBe(12);
-  });
-
-  it('offers no tier below the custom floor: Economy shows on Send, not under a Standard floor', () => {
-    const rates = { ...RATES, [TransactionPriority.ECONOMY]: 4, [TransactionPriority.STANDARD]: 8 };
-    const priorities = (quote: SendFeeQuote) =>
-      quote.options.map(option => option.choice.kind === 'tier' && option.choice.priority);
-
-    expect(priorities(bitcoin({ rates }))).toEqual([
-      TransactionPriority.ECONOMY,
-      TransactionPriority.STANDARD,
-      TransactionPriority.PRIORITY,
-    ]);
-    expect(priorities(bitcoin({ rates, customFeeFloor: 'standard' }))).toEqual([
-      TransactionPriority.STANDARD,
-      TransactionPriority.PRIORITY,
-    ]);
   });
 });
 
@@ -561,9 +604,9 @@ describe('sendFeeCard', () => {
 });
 
 describe('applyFeeChoice', () => {
-  it('custom = ceil(rate x vsize), enabled iff it fits the network-fee balance', () => {
+  it('custom = ceil(rate x vsize), enabled iff amount + fee fits the balance', () => {
     expect(
-      applyFeeChoice(bitcoin({ networkFeeAssetBalance: 423 }), { kind: 'custom', feeRate: 3 }),
+      applyFeeChoice(bitcoin({ networkFeeAssetBalance: 1_423 }), { kind: 'custom', feeRate: 3 }),
     ).toMatchObject({
       feeAssetId: AssetId.BTC,
       feeAmount: 423,
@@ -572,7 +615,7 @@ describe('applyFeeChoice', () => {
       feeRate: 3,
     });
     expect(
-      applyFeeChoice(bitcoin({ networkFeeAssetBalance: 422 }), { kind: 'custom', feeRate: 3 })
+      applyFeeChoice(bitcoin({ networkFeeAssetBalance: 1_422 }), { kind: 'custom', feeRate: 3 })
         ?.isEnabled,
     ).toBe(false);
   });
@@ -602,7 +645,7 @@ describe('applyFeeChoice', () => {
   });
 
   it('tier absent from the quote -> null', () => {
-    const quote = bitcoin({ networkFeeAssetBalance: 2_000 }); // only Standard is affordable
+    const quote = bitcoin({ networkFeeAssetBalance: 3_000 }); // only Standard is affordable
 
     expect(applyFeeChoice(quote, PRIORITY)).toBeNull();
     expect(applyFeeChoice(quote, STANDARD)).toBe(quote.options[0]);
@@ -635,7 +678,7 @@ describe('reconcileChoice', () => {
 
   it('a disabled or absent pick falls back to defaultChoice', () => {
     // Priority is priced above the balance, so it is not in the quote at all.
-    expect(reconcileChoice(bitcoin({ networkFeeAssetBalance: 2_000 }), PRIORITY)).toEqual(STANDARD);
+    expect(reconcileChoice(bitcoin({ networkFeeAssetBalance: 3_000 }), PRIORITY)).toEqual(STANDARD);
 
     // The L-BTC tile is present but unusable; Taxi is the only payable option.
     const liquid = resolveSendFeeQuote(
@@ -647,7 +690,7 @@ describe('reconcileChoice', () => {
   it('custom survives with a vsize even when unaffordable, falls back without one', () => {
     const custom = { kind: 'custom', feeRate: 50 } as const; // 50 x 141 = 7050
 
-    expect(reconcileChoice(bitcoin({ networkFeeAssetBalance: 2_000 }), custom)).toEqual(custom);
+    expect(reconcileChoice(bitcoin({ networkFeeAssetBalance: 3_000 }), custom)).toEqual(custom);
     expect(reconcileChoice(bitcoin({ gdkEstimate: null }), custom)).toBeNull();
   });
 });

@@ -26,7 +26,7 @@ export const ChartXAxisLabels: React.FC<ChartXAxisLabelsProps> = ({ ticks, fract
           key={tick.ts}
           style={[styles.xLabelTile, { left: fractions[i] * width - X_LABEL_PILL_W / 2 }]}
         >
-          <AquaText.caption1SemiBold
+          <AquaText.caption2SemiBold
             text={tick.label}
             maxLines={1}
             style={{ color: theme.colors.textTertiary }}

@@ -9,12 +9,12 @@ import {
   AquaLink,
   AquaCard,
   AquaListItem,
-  AquaButton,
   AquaSkeleton,
   useAquaToast,
 } from '../../components';
 import { ReceiveQRCard, ReceiveQRCardRef } from '../../components/receive/ReceiveQRCard';
 import { ReceiveBottomNav } from '../../components/receive/ReceiveBottomNav';
+import { ReceiveAddressErrorState } from '../../components/receive/ReceiveErrorState';
 import { useAppNavigation } from '../../navigation';
 import {
   useDirectPegIn,
@@ -22,7 +22,6 @@ import {
   Asset,
   AssetId,
   DisplayUnit,
-  useErrorMessage,
   useTranslation,
 } from '../../services';
 import { useLaunchUrl } from '../../hooks';
@@ -36,7 +35,6 @@ export const DirectPegInScreen: React.FC = () => {
   const { format } = useUtils();
   const { showToast } = useAquaToast();
   const { t } = useTranslation();
-  const { formatError } = useErrorMessage();
   const { order, isLoading, error, minAmount, retry } = useDirectPegIn();
   const qrCardRef = useRef<ReceiveQRCardRef>(null);
 
@@ -61,57 +59,51 @@ export const DirectPegInScreen: React.FC = () => {
       edges={['left', 'right', 'bottom']}
     >
       <AquaTopAppBar title={t('bitcoin')} onBackPressed={() => navigation.goBack()} />
-      <View style={styles.body}>
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {isLoading ? (
-            <AquaCard.surface style={styles.qrSkeletonCard}>
-              <AquaSkeleton.Group>
-                <AquaSkeleton.Box width={220} height={220} borderRadius={6} />
-                <View style={styles.qrSkeletonAddress}>
-                  <AquaSkeleton.Text width={220} />
-                  <AquaSkeleton.Text width={140} />
-                </View>
-              </AquaSkeleton.Group>
-            </AquaCard.surface>
-          ) : pegAddress ? (
-            <ReceiveQRCard
-              ref={qrCardRef}
-              address={pegAddress}
-              asset={BTC_ASSET}
-              onPress={handleCopy}
-            />
-          ) : null}
-
-          {minAmount != null && !error && (
-            <View style={styles.gap24}>
-              <AquaCard.surface>
-                <AquaListItem
-                  title={t('minimumAmount')}
-                  subtitleTrailing={format.crypto(minAmount, BTC_ASSET, DisplayUnit.BTC, {
-                    withTicker: true,
-                  })}
-                  backgroundColor="transparent"
-                />
+      {error ? (
+        <View style={[styles.body, styles.bodyFlushBottom]}>
+          <ReceiveAddressErrorState onRetry={retry} onCancel={() => navigation.popToTop()} />
+        </View>
+      ) : (
+        <View style={styles.body}>
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {isLoading ? (
+              <AquaCard.surface style={styles.qrSkeletonCard}>
+                <AquaSkeleton.Group>
+                  <AquaSkeleton.Box width={220} height={220} borderRadius={6} />
+                  <View style={styles.qrSkeletonAddress}>
+                    <AquaSkeleton.Text width={220} />
+                    <AquaSkeleton.Text width={140} />
+                  </View>
+                </AquaSkeleton.Group>
               </AquaCard.surface>
-            </View>
-          )}
+            ) : pegAddress ? (
+              <ReceiveQRCard
+                ref={qrCardRef}
+                address={pegAddress}
+                asset={BTC_ASSET}
+                onPress={handleCopy}
+              />
+            ) : null}
 
-          <View style={styles.gap24}>
-            {error ? (
-              <View style={styles.errorBlock}>
-                <AquaText.body2Medium
-                  text={formatError(error)}
-                  style={{ color: theme.colors.accentDanger, textAlign: 'center' }}
-                />
-                <View style={styles.retryButton}>
-                  <AquaButton.secondary text={t('tryAgain')} onPress={retry} />
-                </View>
+            {minAmount != null && (
+              <View style={styles.gap24}>
+                <AquaCard.surface>
+                  <AquaListItem
+                    title={t('minimumAmount')}
+                    subtitleTrailing={format.crypto(minAmount, BTC_ASSET, DisplayUnit.BTC, {
+                      withTicker: true,
+                    })}
+                    backgroundColor="transparent"
+                  />
+                </AquaCard.surface>
               </View>
-            ) : (
+            )}
+
+            <View style={styles.gap24}>
               <AquaText.body2Medium style={{ color: theme.colors.textTertiary }}>
                 {t('directPegInDesc1')}
                 <AquaLink
@@ -121,18 +113,18 @@ export const DirectPegInScreen: React.FC = () => {
                   color={theme.colors.textTertiary}
                 />
               </AquaText.body2Medium>
-            )}
-          </View>
-        </ScrollView>
+            </View>
+          </ScrollView>
 
-        <View style={styles.bottomNav}>
-          <ReceiveBottomNav
-            shareValue={pegAddress}
-            onCopy={handleCopy}
-            onCaptureQR={handleCaptureQR}
-          />
+          <View style={styles.bottomNav}>
+            <ReceiveBottomNav
+              shareValue={pegAddress}
+              onCopy={handleCopy}
+              onCaptureQR={handleCaptureQR}
+            />
+          </View>
         </View>
-      </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -145,6 +137,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingVertical: 14,
+  },
+  bodyFlushBottom: {
+    paddingBottom: 0,
   },
   scrollView: {
     flex: 1,
@@ -163,13 +158,6 @@ const styles = StyleSheet.create({
     marginTop: 20,
     alignItems: 'center',
     gap: 6,
-  },
-  errorBlock: {
-    alignItems: 'center',
-    gap: 12,
-  },
-  retryButton: {
-    minWidth: 160,
   },
   bottomNav: {
     paddingTop: 28,

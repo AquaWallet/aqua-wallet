@@ -1,10 +1,16 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /usr/local/Cellar/android-sdk/24.3.3/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep rules for R8, which shrinks and renames the code of the release, qa and qaMigration builds.
+# Libraries ship their own rules; this file covers only what they leave out.
 
-# Add any project specific keep options here:
+# GDK: its JNI code finds these classes and their private members by name.
+-keep class com.blockstream.** { *; }
+
+# Boltz: UniFFI calls Rust through JNA, which reads classes, fields and methods by reflection.
+# JNA ships no rules of its own.
+-keep class com.sun.jna.** { *; }
+-keep class uniffi.boltz_uniffi.** { *; }
+# Desktop AWT, which JNA refers to and Android does not have.
+-dontwarn java.awt.*
+
+# ML Kit (the QR scanner) creates its registrars by reflection. The rule it ships keeps the classes
+# without the constructor, which R8 then removes.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }

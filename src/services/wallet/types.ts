@@ -64,8 +64,8 @@ export enum AssetId {
  * formatter all read it, and a drifted copy would attribute the same broadcast's fee
  * to different assets in different screens.
  */
-export function feeAssetIdFor(asset: Asset, feeInAsset = false): AssetId {
-  if (feeInAsset) return asset.id;
+export function feeAssetIdFor(asset: Asset, isTaxiFee = false): AssetId {
+  if (isTaxiFee) return asset.id;
   return asset.isLiquidNetwork() ? AssetId.LBTC : AssetId.BTC;
 }
 
@@ -273,8 +273,14 @@ export class Asset {
   // TYPE CHECKS - UI State
   // ═══════════════════════════════════════════════════════════════
 
+  /** Has a Manage Assets switch. */
   isRemovable(): boolean {
-    return !this.isBTC() && !this.isLBTC() && !this.isUsdtLiquid();
+    return !this.isBTC() && !this.isLBTC();
+  }
+
+  /** Switched on while no preference is saved for it. */
+  isEnabledByDefault(): boolean {
+    return !this.isRemovable() || this.isUsdtLiquid();
   }
 
   /** Compatible assets can be treated as interchangeable in send/receive */
@@ -602,6 +608,7 @@ export enum AssetMenuType {
 
 export interface AssetUiModel {
   asset: Asset;
+  name?: string;
   subtitle: string;
   formattedBalance?: string;
   formattedFiatBalance?: string;

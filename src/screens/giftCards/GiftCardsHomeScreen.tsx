@@ -3,7 +3,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AquaTopAppBar,
-  AquaSegmentedControl,
+  AquaTabGroup,
   AquaSearchField,
   AquaCountryFlag,
   AquaModalSheet,
@@ -34,7 +34,7 @@ export const GiftCardsHomeScreen: React.FC = () => {
   // header has to ride inside it to keep scrolling away with the content.
   const header = (
     <View style={styles.header}>
-      <AquaSegmentedControl
+      <AquaTabGroup
         options={giftCards.tabOptions}
         selected={giftCards.tab}
         onChange={giftCards.setTab}

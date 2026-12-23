@@ -256,3 +256,43 @@ export const clampViewportExtended = (start: number, span: number, minSpan: numb
   const s = Math.max(minStart, Math.min(maxStart < minStart ? minStart : maxStart, start));
   return { start: s, end: s + finalSpan };
 };
+
+// 0.1 dp is below one physical pixel at any density. The path string is rebuilt in JS and
+// re-parsed natively on every pan frame, so every digit dropped is work saved twice.
+export const roundPathCoord = (v: number): number => Math.round(v * 10) / 10;
+
+// Indices worth drawing when several points share one 1-dp column: the column's first,
+// lowest, highest and last point, in data order. Keeps every spike, and returns every
+// index when points are at least 1 dp apart.
+export const pathPointIndices = (
+  points: readonly { y: number }[],
+  startX: number,
+  scaleX: number,
+): number[] => {
+  const kept: number[] = [];
+  let column = Number.NaN;
+  let first = 0;
+  let low = 0;
+  let high = 0;
+  let last = 0;
+  const flush = () => {
+    const picks = [first, low, high, last].sort((a, b) => a - b);
+    for (let k = 0; k < picks.length; k++) {
+      if (k === 0 || picks[k] !== picks[k - 1]) kept.push(picks[k]);
+    }
+  };
+  for (let i = 0; i < points.length; i++) {
+    const c = Math.floor(startX + i * scaleX);
+    if (c !== column) {
+      if (i > 0) flush();
+      column = c;
+      first = low = high = last = i;
+      continue;
+    }
+    if (points[i].y < points[low].y) low = i;
+    if (points[i].y > points[high].y) high = i;
+    last = i;
+  }
+  if (points.length > 0) flush();
+  return kept;
+};

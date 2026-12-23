@@ -8,6 +8,8 @@ export const FEATURE_FLAG_PREFIX = 'feature_';
 export const REMOTE_OVERRIDE_PREFIX = 'remote_override_';
 /** `app_settings` row owned by FlutterMigrationService (JSON state, never a typed setting). */
 export const FLUTTER_MIGRATION_STATE_KEY = 'flutterMigration';
+/** `app_settings` rows owned by MarketplaceService: the last good tiles response per environment and region. */
+export const MARKETPLACE_TILES_PREFIX = 'marketplaceTiles_';
 
 export const AppSettingKeys = {
   language: 'language',
@@ -51,6 +53,14 @@ export const FeatureFlagKeys = {
   customRequestHeader: 'customRequestHeader',
   lnSwapSkipCooperativeRefund: 'lnSwapSkipCooperativeRefund',
   bitcoinChipSweepEnabled: 'bitcoinChipSweepEnabled',
+  backupReminderCountdown: 'backupReminderCountdown',
 } as const;
 
 export type FeatureFlagKey = (typeof FeatureFlagKeys)[keyof typeof FeatureFlagKeys];
+
+export const RemoteFlagKeys = {
+  lnAddress: 'ln_address',
+  sideShiftBtcLusdt: 'sideshift_btc_lusdt',
+} as const;
+
+export type RemoteFlagKey = (typeof RemoteFlagKeys)[keyof typeof RemoteFlagKeys];

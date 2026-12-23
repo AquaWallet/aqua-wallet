@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useWallet } from './useWallet';
-import { useAppSettings } from '../../settings/hooks/useAppSettings';
+import { useAssetVisibility } from './useAssetVisibility';
 import { buildMenuAssetList } from '../assetUtils';
 import { buildAssetStructure } from '../menuAssetStructure';
 import { useUtils } from '../../utils/useUtils';
@@ -12,19 +12,16 @@ interface UseMenuAssetsResult {
 }
 
 /**
- * Core assets (BTC, L-BTC, Lightning, USDt group) plus regional assets enabled in
- * Manage Assets, reactive to wallet updates and asset preference changes.
+ * Core assets (BTC, L-BTC, Lightning, USDt group) plus the regional assets the wallet shows,
+ * reactive to wallet updates and asset preference changes.
  */
 export const useMenuAssets = (): UseMenuAssetsResult => {
   const { displayUnit, currency } = useUtils();
   // `assets` identity changes on every wallet event — that's what refreshes the memos below
   const { assets, getBalance } = useWallet();
-  const { assetPreferences } = useAppSettings();
+  const visibility = useAssetVisibility();
 
-  const menuAssets = useMemo(
-    () => buildMenuAssetList(assets, assetPreferences),
-    [assets, assetPreferences],
-  );
+  const menuAssets = useMemo(() => buildMenuAssetList(assets, visibility), [assets, visibility]);
 
   const balance = useCallback((asset: Asset) => getBalance(asset).displayBalance, [getBalance]);
 

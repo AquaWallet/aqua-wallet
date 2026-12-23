@@ -27,6 +27,7 @@ import {
 const DOT_HEIGHT = 6;
 const DOTS_BLOCK_HEIGHT = spacing.m2 + DOT_HEIGHT;
 const PAGE_GAP = spacing.m1;
+const PAGE_INSET = spacing.m1;
 
 const NO_CONDITIONS: CtaVisibilityConditions = {
   isLnAddressEnabled: false,
@@ -66,7 +67,7 @@ export const EmptyBalanceCtaCarousel: React.FC<EmptyBalanceCtaCarouselProps> = (
 
   // Measure the paging viewport directly so page width matches the snap area.
   const handleViewportLayout = (e: LayoutChangeEvent) => {
-    const { width } = e.nativeEvent.layout;
+    const width = e.nativeEvent.layout.width - 2 * PAGE_INSET;
     if (width > 0 && width !== pageWidth) {
       setPageWidth(width);
     }
@@ -156,6 +157,7 @@ const styles = StyleSheet.create({
   },
   pages: {
     gap: PAGE_GAP,
+    paddingHorizontal: PAGE_INSET,
   },
   dots: {
     marginTop: spacing.m2,

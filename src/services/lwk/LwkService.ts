@@ -16,7 +16,7 @@
  * - All native operations are serialized through a private FIFO queue: concurrent syncs
  *   coalesce, multi-step sequences (login, taxi build, chip sweep build) run as atomic
  *   units, and logout drains the queue before destroying native handles (sled DB lock
- *   safety).
+ *   safety). `finalizePset` is an exception, see there.
  * - Gets CT descriptor from GDK for wallet initialization
  * - Shares the same mnemonic as GDK wallet
  */
@@ -118,7 +118,7 @@ class LwkService implements IObservable<LwkUpdate> {
   private _initError: Error | null = null;
 
   /**
-   * Tail of the FIFO serializing ALL native LWK operations.
+   * Tail of the FIFO serializing native LWK operations.
    *
    * The queue guarantees: no two native operations overlap, multi-step sequences run as
    * atomic units, and logout (native handle destroy) never runs while a scan/build is in
@@ -599,27 +599,28 @@ class LwkService implements IObservable<LwkUpdate> {
    * `final_script_witness`). Needed when a signer leaves inputs incomplete — common
    * if the PSET also has inputs owned by other parties and finalize ran with
    * `allow_partial`.
+   *
+   * Outside the queue: finalizing reads no wallet state and takes the native wallet lock only
+   * for the call, while a full scan can hold the queue for minutes and a market swap's quote
+   * lives ~40 s. The native call clones the wallet pointer before its first await, so a
+   * logout meanwhile cannot free the wallet under it; keep no await between reading `_wollet`
+   * and the call.
    */
   async finalizePset(psetBase64: string): Promise<string> {
-    return this.enqueue(async () => {
-      const wollet = this._wollet;
-      if (!this._isLoggedIn || !wollet) {
-        throw new LwkServiceError(
-          LwkErrorType.NOT_LOGGED_IN,
-          'LWK not logged in. Call login first.',
-        );
-      }
+    const wollet = this._wollet;
+    if (!this._isLoggedIn || !wollet) {
+      throw new LwkServiceError(LwkErrorType.NOT_LOGGED_IN, 'LWK not logged in. Call login first.');
+    }
 
-      try {
-        logger.log(LOG_TAG, 'Finalizing PSET...');
-        const finalized = await wollet.finalizeAsync(new Pset(psetBase64));
-        logger.log(LOG_TAG, '✓ PSET finalized');
-        return finalized.toString();
-      } catch (error) {
-        logger.error(LOG_TAG, 'Failed to finalize PSET:', error);
-        throw wrapLwkError(error, 'finalize');
-      }
-    });
+    try {
+      logger.log(LOG_TAG, 'Finalizing PSET...');
+      const finalized = await wollet.finalizeAsync(new Pset(psetBase64));
+      logger.log(LOG_TAG, '✓ PSET finalized');
+      return finalized.toString();
+    } catch (error) {
+      logger.error(LOG_TAG, 'Failed to finalize PSET:', error);
+      throw wrapLwkError(error, 'finalize');
+    }
   }
 
   /**

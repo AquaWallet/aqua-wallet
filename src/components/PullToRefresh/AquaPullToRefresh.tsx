@@ -119,7 +119,6 @@ interface DropletRefreshProps {
   enabled?: boolean;
   indicatorOffset?: number;
   indicatorTop?: number;
-  topStripHeight?: number;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }
@@ -135,7 +134,6 @@ const DropletRefresh: React.FC<DropletRefreshProps> = ({
   enabled = true,
   indicatorOffset = 0,
   indicatorTop = 0,
-  topStripHeight = 0,
   style,
   children,
 }) => {
@@ -377,17 +375,6 @@ const DropletRefresh: React.FC<DropletRefreshProps> = ({
     return { transform: [{ translateY: restOffset * Math.min(eased, retract) - scrolled }] };
   });
 
-  // Keep the strip out of the droplet's way while it can be visible.
-  const dropletRestBottom = restOffset + INDICATOR_HEIGHT;
-  const gapCollapseProgress = RETRACT.from + (RETRACT.to - RETRACT.from) * RETRACT_COLLAPSE_START;
-  const topStripStyle = useAnimatedStyle(() => {
-    const dropletInView =
-      pull.value > 0 &&
-      Math.max(scrollOffset.value, 0) < dropletRestBottom &&
-      progress.value < gapCollapseProgress;
-    return { opacity: dropletInView ? 0 : 1 };
-  });
-
   return (
     // Required because the app has no global GestureHandlerRootView.
     <GestureHandlerRootView style={[styles.root, style]}>
@@ -413,16 +400,6 @@ const DropletRefresh: React.FC<DropletRefreshProps> = ({
       ) : (
         scrollable
       )}
-      {topStripHeight > 0 && (
-        <Animated.View
-          style={[
-            styles.topStrip,
-            { height: topStripHeight, backgroundColor: theme.colors.surfaceBackground },
-            topStripStyle,
-          ]}
-          pointerEvents="none"
-        />
-      )}
     </GestureHandlerRootView>
   );
 };
@@ -438,7 +415,7 @@ interface RefreshProps {
   refreshEnabled?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
   indicatorOffset?: number;
-  topStripHeight?: number;
+  indicatorTop?: number;
 }
 
 // iOS clamps native top bounce to preserve the droplet.
@@ -601,7 +578,7 @@ export const AquaRefreshScrollView: React.FC<AquaRefreshScrollViewProps> = ({
   refreshEnabled,
   containerStyle,
   indicatorOffset,
-  topStripHeight,
+  indicatorTop,
   children,
   stickyHeaderIndices,
   onLayout,
@@ -631,7 +608,7 @@ export const AquaRefreshScrollView: React.FC<AquaRefreshScrollViewProps> = ({
       onRefresh={onRefresh}
       enabled={refreshEnabled}
       indicatorOffset={indicatorOffset}
-      topStripHeight={topStripHeight}
+      indicatorTop={indicatorTop}
       scrollOffset={scrollOffset}
       pull={pull}
       bottomOverscrollGesture={bottomOverscroll.gesture}
@@ -661,7 +638,6 @@ export type AquaRefreshFlatListProps<ItemT> = Omit<
 > &
   Pick<FlatListProps<ItemT>, 'ListHeaderComponent' | 'onLayout' | 'onContentSizeChange'> &
   RefreshProps & {
-    indicatorTop?: number;
     ListHeaderAboveRefreshGap?: React.ReactNode;
     scrollOffsetOutput?: SharedValue<number>;
   };
@@ -688,7 +664,6 @@ export function AquaRefreshFlatList<ItemT>({
   containerStyle,
   indicatorOffset,
   indicatorTop,
-  topStripHeight,
   ListHeaderAboveRefreshGap,
   scrollOffsetOutput,
   ListHeaderComponent,
@@ -772,7 +747,6 @@ export function AquaRefreshFlatList<ItemT>({
       enabled={refreshEnabled}
       indicatorOffset={indicatorOffset}
       indicatorTop={indicatorTop}
-      topStripHeight={topStripHeight}
       scrollOffset={scrollOffset}
       pull={pull}
       bottomOverscrollGesture={bottomOverscroll.gesture}
@@ -822,12 +796,6 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
     overflow: 'hidden',
-  },
-  topStrip: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
   },
   indicator: {
     width: INDICATOR_WIDTH,

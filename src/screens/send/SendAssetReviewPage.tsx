@@ -347,8 +347,8 @@ export const SendAssetReviewPage: React.FC<SendAssetReviewPageProps> = ({
     }
     logger.log(LOG_TAG, 'Transaction broadcast successful', { transactionId });
 
-    const feeInAsset = selectedFee.build === 'taxi';
-    const receipt = receiptFee(feeAmount, asset, feeInAsset, fiatRateSnapshot, { approx: false });
+    const isTaxiFee = selectedFee.build === 'taxi';
+    const receipt = receiptFee(feeAmount, asset, isTaxiFee, fiatRateSnapshot, { approx: false });
     navigation.navigate(Routes.ASSET_SUCCESS, {
       transactionId,
       assetId: asset.id,
@@ -357,7 +357,7 @@ export const SendAssetReviewPage: React.FC<SendAssetReviewPageProps> = ({
       inputCurrency,
       recipientAddress,
       feeAmount,
-      feeInAsset,
+      isTaxiFee,
       ...receipt,
       fiatRateSnapshot,
     });
@@ -623,12 +623,24 @@ export const SendAssetReviewPage: React.FC<SendAssetReviewPageProps> = ({
         onClose={() => setFeeSheetDismissed(true)}
         currentBalance={
           insufficientFeeSheet
-            ? format.crypto(insufficientFeeSheet.balance, asset, undefined, { withTicker: true })
+            ? format.crypto(
+                insufficientFeeSheet.balance,
+                asset,
+                inputUnit,
+                { withTicker: true },
+                inputCurrency,
+              )
             : undefined
         }
         requiredAmount={
-          insufficientFeeSheet
-            ? format.crypto(insufficientFeeSheet.required, asset, undefined, { withTicker: true })
+          insufficientFeeSheet?.required != null
+            ? format.crypto(
+                insufficientFeeSheet.required,
+                asset,
+                inputUnit,
+                { withTicker: true, approx: insufficientFeeSheet.requiredIsEstimate },
+                inputCurrency,
+              )
             : undefined
         }
       />

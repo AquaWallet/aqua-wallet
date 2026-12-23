@@ -17,7 +17,7 @@ const YEAR = 365 * DAY;
 // shift changes which day or year a label reports.
 const NOW = Date.UTC(2021, 5, 15, 12, 0, 0);
 
-// A time component rendered as HH:MM (24h). Present only for short spans.
+// A time component ("3:45 PM", "15:45"). Present only for short spans.
 const HAS_TIME = /\d{1,2}:\d{2}/;
 const HAS_YEAR = /\d{4}/;
 // A day number and a non-numeric month name, in whichever order the language uses ("Aug 22", "22 août").

@@ -100,6 +100,8 @@ export interface UseSwapResult {
    */
   getLightningAvailability: (kind: LnSwapKind) => Promise<ProviderAvailability>;
 
+  getSideShiftAvailability: () => Promise<ProviderAvailability>;
+
   // Cross-chain provider resolution
   /**
    * Checks SideShift geo-availability; Changelly is always included.
@@ -289,6 +291,8 @@ export function useSwap(): UseSwapResult {
     [],
   );
 
+  const getSideShiftAvailability = useCallback(() => swapService.getSideShiftAvailability(), []);
+
   const getAvailableCrossChainProviders = useCallback(
     () => swapService.getAvailableCrossChainProviders(),
     [],
@@ -344,6 +348,7 @@ export function useSwap(): UseSwapResult {
     createReverseSwap,
 
     getLightningAvailability,
+    getSideShiftAvailability,
     getAvailableCrossChainProviders,
     getCrossChainProviderLimits,
     resolveCrossChainProvider,

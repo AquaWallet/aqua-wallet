@@ -109,7 +109,7 @@ export const EmptyBalanceCtaArtwork: React.FC<EmptyBalanceCtaArtworkProps> = ({
         <CtaArtworkFrame height={height} showDefaultBackground={false}>
           <LbtcCardBackground variant="waves" />
           <View style={styles.center}>
-            <LbtcSwapAnimation />
+            <LbtcSwapAnimation isActive={isActive} />
           </View>
         </CtaArtworkFrame>
       );
@@ -139,7 +139,7 @@ export const EmptyBalanceCtaArtwork: React.FC<EmptyBalanceCtaArtworkProps> = ({
           <StablecoinCardBackground variant="usdt" />
           <StablecoinGridLayer isActive={isActive} />
           <View style={styles.center}>
-            <UsdtSwapAnimation />
+            <UsdtSwapAnimation isActive={isActive} />
           </View>
         </CtaArtworkFrame>
       );
@@ -168,7 +168,7 @@ export const EmptyBalanceCtaArtwork: React.FC<EmptyBalanceCtaArtworkProps> = ({
         <CtaArtworkFrame height={height} showDefaultBackground={false}>
           <LbtcCardBackground variant="waves" />
           <View style={styles.center}>
-            <DepixSwapAnimation />
+            <DepixSwapAnimation isActive={isActive} />
           </View>
         </CtaArtworkFrame>
       );

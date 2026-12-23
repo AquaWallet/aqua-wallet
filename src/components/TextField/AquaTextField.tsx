@@ -20,6 +20,8 @@ import { CloseIcon } from '../Icon/AquaIcon';
 import { useAquaTheme } from '../../theme/theme';
 import { AquaTypography } from '../../theme/typography';
 import { MAX_FONT_SIZE_MULTIPLIER } from '../../utils/fontScale';
+import { useDebouncedTimer } from '../../hooks/useDebouncedTimer';
+import { useLatestRef } from '../../hooks/useLatestRef';
 
 const TEXT_FIELD_HEIGHT = 56;
 const LINE_HEIGHT = 24;
@@ -100,10 +102,10 @@ export const AquaTextField: React.FC<AquaTextFieldProps> = ({
   const [contentHeight, setContentHeight] = useState(0);
   const labelAnimation = useRef(new Animated.Value(value ? 1 : 0)).current;
   const inputRef = useRef<TextInputInstance>(null);
-  const debounceTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
-  // Guards the external value sync: while a debounce is pending, ignore parent value updates so
-  // in-flight keystrokes aren't overwritten by the stale value the parent still holds.
-  const hasPendingDebounceRef = useRef(false);
+  const debounceTimer = useDebouncedTimer();
+  // Text not yet sent to the parent; while set, the stale parent value must not overwrite it.
+  const pendingTextRef = useRef<string | null>(null);
+  const onChangeTextRef = useLatestRef(onChangeText);
 
   const hasText = internalValue.length > 0;
   const isActive = isFocused || hasText;
@@ -133,7 +135,7 @@ export const AquaTextField: React.FC<AquaTextFieldProps> = ({
   // Sync parent-controlled value into internalValue, but only when no debounce is in flight.
   // Without the guard, a parent re-render mid-keystroke would reset the input to the stale value.
   useEffect(() => {
-    if (hasPendingDebounceRef.current) {
+    if (pendingTextRef.current !== null) {
       return;
     }
     if (value === internalValue) {
@@ -148,32 +150,37 @@ export const AquaTextField: React.FC<AquaTextFieldProps> = ({
       setInternalValue(text);
       setCurrentLength(text.length);
 
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-
       if (debounceTime <= 0) {
+        debounceTimer.cancel();
+        pendingTextRef.current = null;
         onChangeText?.(text);
         return;
       }
 
-      hasPendingDebounceRef.current = true;
-      debounceTimerRef.current = setTimeout(() => {
-        hasPendingDebounceRef.current = false;
+      pendingTextRef.current = text;
+      debounceTimer.schedule(() => {
+        pendingTextRef.current = null;
         onChangeText?.(text);
       }, debounceTime);
     },
-    [debounceTime, onChangeText],
+    [debounceTime, onChangeText, debounceTimer],
+  );
+
+  // A field unmounted mid-debounce still hands its last keystrokes to the parent.
+  useEffect(
+    () => () => {
+      if (pendingTextRef.current !== null) {
+        onChangeTextRef.current?.(pendingTextRef.current);
+      }
+    },
+    [onChangeTextRef],
   );
 
   const handleClear = () => {
     // Cancel any pending debounce before clearing — otherwise the timer fires after the clear,
     // calls onChangeText with the old text, and the parent restores the value we just erased.
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = undefined;
-    }
-    hasPendingDebounceRef.current = false;
+    debounceTimer.cancel();
+    pendingTextRef.current = null;
     setInternalValue('');
     setCurrentLength(0);
     setContentHeight(0);

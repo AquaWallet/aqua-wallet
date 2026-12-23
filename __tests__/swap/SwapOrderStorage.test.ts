@@ -515,7 +515,7 @@ describe('SwapOrderStorage (real SQL via node:sqlite mock)', () => {
         swapOrderStorage.updateStatus('peg-2', SwapOrderStatus.COMPLETED, {
           payoutTxHash: 'some-hash',
         }),
-      ).resolves.toBeUndefined();
+      ).resolves.toBe(true);
     });
   });
 });

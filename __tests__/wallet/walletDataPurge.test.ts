@@ -35,10 +35,13 @@ import { DisplayUnit } from '../../src/services/utils/units/types';
 import { AssetId } from '../../src/services/wallet/types';
 import { secureStorage } from '../../src/services/storage';
 import { accountService } from '../../src/services/account/AccountService';
-import { tbcSession } from '../../src/services/giftCards/providers/tbc/TbcSession';
 import {
-  savedGiftCardStorage,
-} from '../../src/services/giftCards/SavedGiftCardStorage';
+  getIsPendingDeposit,
+  getLockedDeposit,
+  rememberCreatedDeposit,
+  resetPendingDepositLock,
+} from '../../src/services/depix/pendingDepositLock';
+import { savedGiftCardStorage } from '../../src/services/giftCards/SavedGiftCardStorage';
 
 const makeSwapOrder = (over: Partial<SwapOrderInput> = {}): SwapOrderInput => ({
   orderId: 'ord-1',
@@ -74,7 +77,7 @@ const seedWallet = async (walletId: string, boltzOrderId: string): Promise<void>
   await walletSettingsService.setValue(walletId, WalletSettingKeys.displayUnit, DisplayUnit.Sats);
   await savedGiftCardStorage.save({
     walletId,
-    provider: 'tbc',
+    provider: 'usebitcoin',
     cardId: `${walletId}-card`,
   });
 };
@@ -93,6 +96,7 @@ describe('purgeWalletData (real SQL via node:sqlite mock)', () => {
   beforeEach(async () => {
     await databaseService.recreateDatabase();
     walletSettingsService.clearCache();
+    resetPendingDepositLock();
     jest.mocked(secureStorage.delete).mockReset();
     jest.mocked(accountService.signOut).mockReset();
   });
@@ -178,31 +182,7 @@ describe('purgeWalletData (real SQL via node:sqlite mock)', () => {
       'boltzNormalPrivateKey_boltz-a',
       'boltzReversePreImage_boltz-a',
       'boltzReversePrivateKey_boltz-a',
-      'giftcard_tbc_tokens_wA',
     ]);
-  });
-
-  it("clears the wallet's TBC gift-card tokens, for that walletId only", async () => {
-    await seedWallet('wA', 'boltz-a');
-    await seedWallet('wB', 'boltz-b');
-
-    await purgeWalletData('wA');
-
-    expect(deletedKeys().filter(key => key.startsWith('giftcard_tbc_tokens_'))).toEqual([
-      'giftcard_tbc_tokens_wA',
-    ]);
-  });
-
-  it('purges everything else when gift-card token cleanup fails', async () => {
-    await seedWallet('wA', 'boltz-a');
-    jest.spyOn(tbcSession, 'clearTokens').mockRejectedValue(new Error('keychain unavailable'));
-
-    await expect(purgeWalletData('wA')).resolves.toBeUndefined();
-
-    expect(await countRows(TABLES.swapOrders, 'wA')).toBe(0);
-    expect(await countRows(TABLES.transactionMetadata, 'wA')).toBe(0);
-    expect(await countRows(TABLES.walletSettings, 'wA')).toBe(0);
-    expect(accountService.signOut).toHaveBeenCalledWith('wA');
   });
 
   it('deletes the keys only once their orders are gone', async () => {
@@ -252,6 +232,17 @@ describe('purgeWalletData (real SQL via node:sqlite mock)', () => {
         tx.execute('DROP TABLE late_arrival');
       });
     }
+  });
+
+  it("drops that wallet's pending DePix lock and leaves the other wallet's", async () => {
+    rememberCreatedDeposit('wA', 'user-a', { depositId: 4, qrCopyPaste: 'pix-a' });
+    rememberCreatedDeposit('wB', 'user-b', { depositId: 5, qrCopyPaste: 'pix-b' });
+
+    await purgeWalletData('wA');
+
+    expect(getIsPendingDeposit('wA', 'user-a')).toBe(false);
+    expect(getLockedDeposit('wA', 'user-a')).toBeNull();
+    expect(getLockedDeposit('wB', 'user-b')?.depositId).toBe(5);
   });
 
   it('leaves global rows alone — app_settings has no wallet_id to scope by', async () => {

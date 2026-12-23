@@ -56,9 +56,10 @@ react {
 }
 
 /**
- * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
+ * Runs R8 on the release, qa and qaMigration builds: it shrinks, optimizes and renames the Java
+ * bytecode and drops unused resources. The keep rules are in proguard-rules.pro.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -91,7 +92,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 300
-        versionName "1.0.0"
+        versionName "1.0.1"
         resValue "string", "app_name", "AQUA"
     }
 
@@ -139,6 +140,7 @@ android {
                 signingConfig signingConfigs.release
             }
             minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }

@@ -7,7 +7,7 @@
  */
 
 import { processDeepLinkUrl } from "../../src/services/deepLink/processDeepLinkUrl";
-import { AssetId } from "../../src/services/wallet/types";
+import { AssetId, AssetLiquidId } from "../../src/services/wallet/types";
 import { BITCOIN_P2WPKH, LIQUID_CONFIDENTIAL_P2WPKH } from "../kit/vectors/addresses";
 import { BOLT11_2500U } from "../kit/vectors/invoices";
 
@@ -57,6 +57,24 @@ describe("processDeepLinkUrl", () => {
       expect(processDeepLinkUrl(url)).toEqual({
         assetId: AssetId.LBTC,
         payload: url,
+        assetAutoDetected: true,
+      });
+    });
+
+    it("opens Send for the asset the assetid names", () => {
+      const url = `liquidnetwork:${SAMPLE_LIQUID}?amount=5.96&assetid=${AssetLiquidId.USDt}`;
+      expect(processDeepLinkUrl(url)).toEqual({
+        assetId: AssetId.USDT_LIQUID,
+        payload: url,
+        assetAutoDetected: true,
+      });
+    });
+
+    it("keeps the declared asset through an aqua:// wrapper", () => {
+      const inner = `liquidnetwork:${SAMPLE_LIQUID}?amount=5.96&assetid=${AssetLiquidId.USDt}`;
+      expect(processDeepLinkUrl(`aqua://${inner}`)).toEqual({
+        assetId: AssetId.USDT_LIQUID,
+        payload: inner,
         assetAutoDetected: true,
       });
     });

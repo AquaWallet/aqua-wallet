@@ -27,14 +27,16 @@ import { logger } from '../../../utils/logger';
 
 const LOG_TAG = 'useCrossChainSend';
 
-function assertDepositSendable(quote: SwapQuote): void {
+/** False when only the balance is short of the deposit; throws for every other problem. */
+function isDepositAffordable(quote: SwapQuote): boolean {
+  const balance = walletService.getBalance(AssetId.USDT_LIQUID)?.spendable;
   const check = validationService.validateAmount({
     amount: quote.sendAmount,
-    balance: walletService.getBalance(AssetId.USDT_LIQUID)?.spendable ?? 0,
+    balance: balance ?? 0,
     min: quote.minAmount,
     max: quote.maxAmount,
   });
-  if (check.ok) return;
+  if (check.ok) return true;
   switch (check.reason) {
     case 'empty':
       throw new SwapProviderError({
@@ -42,10 +44,13 @@ function assertDepositSendable(quote: SwapQuote): void {
         message: 'Quote has no deposit amount',
       });
     case 'insufficientFunds':
-      throw new SwapProviderError({
-        code: SwapProviderErrorCode.SWAP_INSUFFICIENT_FUNDS,
-        message: 'Deposit exceeds spendable L-USDt balance',
-      });
+      if (balance === undefined) {
+        throw new SwapProviderError({
+          code: SwapProviderErrorCode.SWAP_INSUFFICIENT_FUNDS,
+          message: 'L-USDt balance not loaded',
+        });
+      }
+      return false;
     case 'belowMinimum':
       throw new SwapProviderError({
         code: SwapProviderErrorCode.BELOW_MINIMUM,
@@ -63,7 +68,12 @@ function assertDepositSendable(quote: SwapQuote): void {
   }
 }
 
-export type CrossChainSendState = 'resolving' | 'creatingOrder' | 'ready' | 'error';
+export type CrossChainSendState =
+  | 'resolving'
+  | 'creatingOrder'
+  | 'ready'
+  | 'insufficientFunds'
+  | 'error';
 
 export interface UseCrossChainSendParams {
   /** Alt-USDt asset, e.g. USDT_ETH */
@@ -169,7 +179,11 @@ export function useCrossChainSend({
         if (cancelled) return;
 
         setFeePercent((quote.providerData?.feePercent as number) ?? 0);
-        assertDepositSendable(quote);
+        if (!isDepositAffordable(quote)) {
+          logger.warn(LOG_TAG, 'Deposit exceeds spendable L-USDt balance');
+          setFlowState('insufficientFunds');
+          return;
+        }
 
         const order = await createOrder(quote);
         if (cancelled) return;

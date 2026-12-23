@@ -470,9 +470,6 @@
   "giftCardInvoiceAlreadyPaid": {
     "approved": false
   },
-  "giftCardOrderStatusConfirming": {
-    "approved": false
-  },
   "giftCardOrderStatusFailed": {
     "approved": false
   },
@@ -564,9 +561,6 @@
     "approved": false
   },
   "lbtcEmptyCtaSwapTitle": {
-    "approved": false
-  },
-  "lightningAddressChangeWarning": {
     "approved": false
   },
   "lightningAddressTitle": {
@@ -1001,6 +995,9 @@
   "receive": {
     "approved": false
   },
+  "receiveAddressLoadError": {
+    "approved": false
+  },
   "receiveAssetScreenCopyAddressButton": {
     "approved": false
   },
@@ -1053,9 +1050,6 @@
     "approved": false
   },
   "recipientGets": {
-    "approved": false
-  },
-  "redeposited": {
     "approved": false
   },
   "redepositing": {
@@ -1844,15 +1838,6 @@
     "approved": false
   },
   "btcMapLoadingPrice": {
-    "approved": false
-  },
-  "btcMapLocationPermissionMessage": {
-    "approved": false
-  },
-  "btcMapLocationPermissionTitle": {
-    "approved": false
-  },
-  "btcMapMyLocation": {
     "approved": false
   },
   "btcMapNoComments": {

@@ -39,7 +39,7 @@ export type WritableTableName = TableName | (string & {});
  * Current schema version. Bumped when `CREATE_STATEMENTS` change; add a matching
  * entry to `migrations.ts` so existing installs upgrade forward.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 13;
 
 /**
  * Ordered DDL for a fresh database (applied when `PRAGMA user_version` is 0).
@@ -191,6 +191,8 @@ export const CREATE_STATEMENTS: readonly string[] = [
      -- same txid either lands or is already known, where re-signing would be a
      -- second transaction spending the same lockup.
      refund_tx_hex TEXT,
+     -- The signed claim of a Lightning receive, sent again while it is unconfirmed.
+     claim_tx_hex TEXT,
 
      exchange_rate TEXT,
      fiat_rate_at_execution TEXT,

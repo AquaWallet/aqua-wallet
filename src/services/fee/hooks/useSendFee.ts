@@ -7,7 +7,7 @@ import { feeAssetIdFor } from '../../wallet/types';
 import type { Asset } from '../../wallet/types';
 import { quoteSendFee, requoteTaxi } from '../quoteSendFee';
 import { deriveRecipientAmount } from '../sendFee';
-import type { CustomFeeFloor, SendFeeQuote, TaxiWait } from '../sendFee';
+import type { SendFeeQuote, TaxiWait } from '../sendFee';
 import { useFeeQuote } from './useFeeQuote';
 import type { FeeQuoteState } from './useFeeQuote';
 
@@ -21,7 +21,6 @@ export interface UseSendFeeParams {
   sendAll: boolean;
   /** false = idle with nothing quoted or selected (Lightning; a cross-chain order not yet created). */
   enabled: boolean;
-  customFeeFloor?: CustomFeeFloor;
 }
 
 export interface UseSendFeeResult extends FeeQuoteState {
@@ -36,12 +35,11 @@ export function useSendFee({
   amount,
   sendAll,
   enabled,
-  customFeeFloor,
 }: UseSendFeeParams): UseSendFeeResult {
   const fetchQuote = useCallback(
-    () => quoteSendFee({ asset, address, amount, sendAll, customFeeFloor }),
+    () => quoteSendFee({ asset, address, amount, sendAll }),
     // Keyed on the quote inputs; asset enters by id so a fresh Asset instance never re-quotes.
-    [asset.id, address, amount, sendAll, customFeeFloor],
+    [asset.id, address, amount, sendAll],
   );
   const { fee, commitQuote, currentGeneration } = useFeeQuote({ fetchQuote, enabled });
   const { quote } = fee;

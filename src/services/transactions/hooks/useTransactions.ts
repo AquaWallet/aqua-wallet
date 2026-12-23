@@ -288,7 +288,7 @@ export function useTransactions(asset: Asset, currentBlockHeight: number = 0) {
   // Fee is always paid in the network's native asset (L-BTC for Liquid, BTC for Bitcoin)
   const feeAsset = useMemo(() => {
     if (isUnknown) return Asset.fromId(AssetId.LBTC); // Default, won't be used
-    // No feeInAsset here: an indexed tx's `fee` is always network-denominated, and the
+    // No isTaxiFee here: an indexed tx's `fee` is always network-denominated, and the
     // Taxi in-asset fee is applied later as an enrichment.
     return Asset.fromId(feeAssetIdFor(asset));
   }, [asset, isUnknown]);
@@ -422,6 +422,7 @@ export function useTransactions(asset: Asset, currentBlockHeight: number = 0) {
         // Taxi: gdkTx.fee is SideSwap's residual L-BTC, not what the user paid.
         ...(taxiAssetFee > 0 && {
           feeAmount: taxiAssetFee,
+          isTaxiFee: true,
           ...formatTransactionFee(taxiAssetFee, tx.asset, true, displayUnit, currency, {
             kind: 'live',
             rate,

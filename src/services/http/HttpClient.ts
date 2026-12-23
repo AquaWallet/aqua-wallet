@@ -7,12 +7,15 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 export class HttpError extends Error {
   readonly status: number;
   readonly body?: unknown;
+  /** Delta-seconds `Retry-After`, when the response sent one. */
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, message: string, body?: unknown) {
+  constructor(status: number, message: string, body?: unknown, retryAfterSeconds?: number) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.body = body;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -53,7 +56,16 @@ interface HttpRequestOptions {
   logPath?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** Noviuz sends delta-seconds. An HTTP-date is ignored. */
+function retryAfterSeconds(headers: { get(name: string): string | null }): number | undefined {
+  const raw = headers.get('retry-after');
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  return seconds;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
@@ -183,7 +195,7 @@ export abstract class HttpClient {
         });
         // The parsed body travels with the error, so a caller can tell an API
         // answer (a 404 for an unknown resource) from a proxy's status page.
-        throw new HttpError(response.status, message, json);
+        throw new HttpError(response.status, message, json, retryAfterSeconds(response.headers));
       }
 
       logger.debug(this.logTag, `Response from ${method} ${logPath}`);

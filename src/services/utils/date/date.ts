@@ -6,21 +6,29 @@ const SECONDS_PER_HOUR = 3600;
 
 const FALLBACK_LOCALE = 'en-US';
 
-// The app's Serbian copy is written in Latin script, while Intl's default `sr` is Cyrillic.
-const INTL_LOCALE_OVERRIDES: ReadonlyMap<string, string> = new Map([['sr', 'sr-Latn']]);
+const INTL_LOCALE_OVERRIDES: ReadonlyMap<string, string> = new Map([
+  // The app's Serbian copy is written in Latin script, while Intl's default `sr` is Cyrillic.
+  ['sr', 'sr-Latn'],
+  // Albanian's AM/PM words don't fit the chart axis.
+  ['sq', 'sq-u-hc-h23'],
+]);
+
+const intlLocale = (): string => INTL_LOCALE_OVERRIDES.get(i18n.language) ?? i18n.language;
 
 // Month and weekday names follow the app language, not the device locale.
 export function formatLocalized(
   date: Date,
   options: Intl.DateTimeFormatOptions,
-  method: 'toLocaleString' | 'toLocaleDateString' = 'toLocaleString',
+  method: 'toLocaleString' | 'toLocaleDateString' | 'toLocaleTimeString' = 'toLocaleString',
 ): string {
   try {
-    return date[method](INTL_LOCALE_OVERRIDES.get(i18n.language) ?? i18n.language, options);
+    return date[method](intlLocale(), options);
   } catch {
     return date[method](FALLBACK_LOCALE, options);
   }
 }
+
+const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 
 export const MS_PER_HOUR = 60 * 60 * 1000;
 export const MS_PER_DAY = 24 * MS_PER_HOUR;
@@ -31,10 +39,8 @@ export const epochDayIndex = (d: Date): number =>
   Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / MS_PER_DAY;
 
 // Axis-tick builders.
-// Every app language writes a 24-hour time as HH:mm, so it is built by hand: the device locale
-// cannot change it, and no Intl engine can render midnight as 24:00.
-export const formatTimeHHmm = (d: Date): string =>
-  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+export const formatTime = (d: Date): string =>
+  formatLocalized(d, TIME_OPTIONS, 'toLocaleTimeString');
 // The language orders day and month itself: "19 oct." in French, "Oct 19" in English, "10月19日" in Chinese.
 export const formatDayMonth = (d: Date): string =>
   formatLocalized(d, { day: 'numeric', month: 'short' }, 'toLocaleDateString');
@@ -51,14 +57,11 @@ export function formatExpirationDate(timestamp: number): string {
 }
 
 export function formatTransactionDate(timestamp: number): string {
-  // Always 24-hour by product decision; only month names and field order follow the language.
   return formatLocalized(new Date(timestamp), {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: false,
+    ...TIME_OPTIONS,
   });
 }
 
@@ -66,7 +69,7 @@ export function formatTransactionDate(timestamp: number): string {
 export function formatTimeOrDate(timestamp: number): string {
   const date = new Date(timestamp);
   return epochDayIndex(date) === epochDayIndex(new Date())
-    ? formatTimeHHmm(date)
+    ? formatTime(date)
     : formatTransactionDate(timestamp);
 }
 

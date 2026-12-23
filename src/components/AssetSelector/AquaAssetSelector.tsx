@@ -76,7 +76,7 @@ export const AquaAssetSelector: React.FC<AquaAssetSelectorProps> = ({
             <View key={parentAsset.asset.id}>
               <AquaAccountItem
                 asset={parentAsset.asset}
-                assetName={parentAsset.asset.getDisplayName()}
+                assetName={parentAsset.name ?? parentAsset.asset.getDisplayName()}
                 ticker={parentSubtitle}
                 formattedBalance={parentAsset.formattedBalance || ''}
                 formattedFiatBalance={parentAsset.formattedFiatBalance || ''}
@@ -193,7 +193,7 @@ const ChildAssetListItem: React.FC<ChildAssetListItemProps> = React.memo(
         <View style={childStyles.infoContainer}>
           <View style={childStyles.nameRow}>
             <AquaText.body2SemiBold
-              text={asset.asset.getDisplayName()}
+              text={asset.name ?? asset.asset.getDisplayName()}
               style={{ color: theme.colors.textPrimary }}
               numberOfLines={1}
             />

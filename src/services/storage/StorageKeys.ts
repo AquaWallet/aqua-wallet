@@ -59,15 +59,6 @@ export const SecureStorageKeys = {
    * @param walletId - Wallet fingerprint (8-character hex)
    */
   jan3AuthToken: (walletId: string): string => `jan3_auth_token_${walletId}`,
-
-  /**
-   * TBC gift-card anonymous account tokens per wallet. Scoped per wallet (AQUA is
-   * multi-wallet) — never a single global/device key.
-   *
-   * @param walletId - Wallet fingerprint (8-character hex)
-   * @returns Storage key for the wallet's TBC tokens
-   */
-  giftCardTbcTokens: (walletId: string): string => `giftcard_tbc_tokens_${walletId}`,
 } as const;
 
 /**
@@ -76,8 +67,7 @@ export const SecureStorageKeys = {
 export type SecureStorageKey =
   | (typeof SecureStorageKeys)[keyof Omit<
       typeof SecureStorageKeys,
-      'walletMnemonic' | 'jan3AuthToken' | 'giftCardTbcTokens'
+      'walletMnemonic' | 'jan3AuthToken'
     >]
   | ReturnType<typeof SecureStorageKeys.walletMnemonic>
-  | ReturnType<typeof SecureStorageKeys.jan3AuthToken>
-  | ReturnType<typeof SecureStorageKeys.giftCardTbcTokens>;
+  | ReturnType<typeof SecureStorageKeys.jan3AuthToken>;

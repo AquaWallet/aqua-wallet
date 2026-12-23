@@ -1,7 +1,6 @@
 import type { GiftCardPaymentTarget } from './payment/types';
 
 export const GiftCardProviderId = {
-  TBC: 'tbc',
   BITGIFTED: 'bitgifted',
   USEBITCOIN: 'usebitcoin',
 } as const;
@@ -9,7 +8,6 @@ export const GiftCardProviderId = {
 export type GiftCardProviderId = (typeof GiftCardProviderId)[keyof typeof GiftCardProviderId];
 
 const PROVIDER_LABELS: Record<GiftCardProviderId, string> = {
-  [GiftCardProviderId.TBC]: 'The Bitcoin Company',
   [GiftCardProviderId.BITGIFTED]: 'Bitgifted',
   [GiftCardProviderId.USEBITCOIN]: 'UseBitcoin',
 };
@@ -130,12 +128,7 @@ export interface GiftCardPendingPayment {
   order: GiftCardOrder;
 }
 
-/**
- * Where an order sits between payment and fulfilment. 'confirming' is the
- * on-chain wait, 'processing' the provider's; they are split because the user
- * can only act on the first (wait for blocks) and not the second.
- */
-export type PaymentPhase = 'unpaid' | 'confirming' | 'processing' | 'delivered' | 'failed';
+export type PaymentPhase = 'unpaid' | 'processing' | 'delivered' | 'failed';
 
 export interface GiftCardCodeField {
   label: string;

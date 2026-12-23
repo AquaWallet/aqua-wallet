@@ -6,7 +6,7 @@ const wollet = {
   balanceAsync: jest.fn(async () => new Map()),
   buildChipSweepTxAsync: jest.fn(),
   buildTaxiTxAsync: jest.fn(),
-  finalizeAsync: jest.fn(),
+  finalizeAsync: jest.fn(async () => ({ toString: () => 'pset(finalized)' })),
   psetDetails: jest.fn(),
   utxosFlatAsync: jest.fn(async () => []),
   uniffiDestroy: jest.fn(),

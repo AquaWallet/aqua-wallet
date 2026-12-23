@@ -21,8 +21,8 @@ import {
 } from '../../services';
 import { LightningInvoiceQR } from '../../components/receive/LightningInvoiceQR';
 import { LnReceiveModeSwitcher } from '../../components/receive/LnReceiveModeSwitcher';
+import { ReceiveErrorState } from '../../components/receive/ReceiveErrorState';
 import { AquaText } from '../../components/Text/AquaText';
-import { AquaButton } from '../../components/Button/AquaButton';
 import { AquaIcon } from '../../components/Icon';
 import { EmptyListState } from '../../components/EmptyListState/EmptyListState';
 import { spacing } from '../../theme/spacing';
@@ -167,7 +167,8 @@ export const ReceiveLightningContent: React.FC<ReceiveLightningContentProps> = (
   ]);
 
   // A reverse swap's row leaves WAITING only once the provider has seen the lockup, and the
-  // provider writes COMPLETED right after broadcasting the claim.
+  // provider writes CLAIMING right after broadcasting the claim. That already counts as
+  // received here; the provider keeps watching the claim until it confirms.
   useEffect(() => {
     // A row from before a retry, or one still loading, says nothing about this attempt.
     if (!orderId || !order || order.orderId !== orderId) return;
@@ -184,9 +185,10 @@ export const ReceiveLightningContent: React.FC<ReceiveLightningContentProps> = (
         logger.log(LOG_TAG, 'Payment received, L-BTC claim in progress');
         setFlowState('claiming');
         break;
+      case SwapOrderStatus.CLAIMING:
       case SwapOrderStatus.COMPLETED:
-        logger.log(LOG_TAG, 'L-BTC claim confirmed', { claimTxHash: order.claimTxHash });
-        // The row can emit COMPLETED again (e.g. a later write), which must not navigate twice.
+        logger.log(LOG_TAG, `L-BTC claim ${order.status}`, { claimTxHash: order.claimTxHash });
+        // The row emits again when the claim confirms, which must not navigate twice.
         if (!hasFinishedRef.current) {
           hasFinishedRef.current = true;
           onSuccess?.(receiveAmount, order.claimTxHash);
@@ -268,19 +270,12 @@ export const ReceiveLightningContent: React.FC<ReceiveLightningContentProps> = (
 
       case 'error':
         return (
-          <View style={styles.errorWrapper}>
-            <EmptyListState
-              paddingTop={spacing.xl1}
-              icon={<AquaIcon.warning color={theme.colors.textInverse} size={24} />}
-              iconVariant="warning"
-              title={failure?.title ?? t('somethingWentWrongTitle')}
-              subtitle={failure?.message ?? t('receiveUnexpectedError')}
-            />
-            <View style={styles.errorFooter}>
-              <AquaButton.primary text={t('tryAgain')} onPress={handleRetry} />
-              {onCancel && <AquaButton.secondary text={t('cancel')} onPress={onCancel} />}
-            </View>
-          </View>
+          <ReceiveErrorState
+            title={failure?.title ?? t('somethingWentWrongTitle')}
+            message={failure?.message ?? t('receiveUnexpectedError')}
+            onRetry={handleRetry}
+            onCancel={onCancel}
+          />
         );
 
       default:
@@ -301,14 +296,6 @@ const styles = StyleSheet.create({
   },
   bottomInset: {
     paddingBottom: spacing.m1,
-  },
-  errorWrapper: {
-    flex: 1,
-    justifyContent: 'space-between',
-  },
-  errorFooter: {
-    paddingBottom: 11,
-    gap: spacing.m1,
   },
   centerContainer: {
     flex: 1,

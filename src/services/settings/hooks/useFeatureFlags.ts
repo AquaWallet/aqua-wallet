@@ -1,24 +1,30 @@
 import { useState, useEffect, useCallback } from 'react';
 import { featureFlagsService } from '../FeatureFlagsService';
+import { RemoteFlagKeys, type RemoteFlagKey } from '../keys';
 import { AnkaraEnvironment } from '../../../config/ankaraConfig';
 
-const REMOTE_FLAG_KEYS = ['ln_address'];
-
-function buildRemoteBackendFlags(): Record<string, boolean> {
-  const result: Record<string, boolean> = {};
-  for (const key of REMOTE_FLAG_KEYS) {
-    result[key] = featureFlagsService.getRawRemoteFlag(key);
-  }
-  return result;
+interface RemoteFlagState {
+  backend: boolean;
+  override: boolean | null;
+  active: boolean;
 }
 
+const readRemoteFlag = (key: RemoteFlagKey): RemoteFlagState => ({
+  backend: featureFlagsService.getRawRemoteFlag(key),
+  override: featureFlagsService.getRemoteFlagOverride(key),
+  active: featureFlagsService.isRemoteFlagActive(key),
+});
+
+const readRemoteFlags = (): Record<RemoteFlagKey, RemoteFlagState> => ({
+  [RemoteFlagKeys.lnAddress]: readRemoteFlag(RemoteFlagKeys.lnAddress),
+  [RemoteFlagKeys.sideShiftBtcLusdt]: readRemoteFlag(RemoteFlagKeys.sideShiftBtcLusdt),
+});
+
 /**
- * Surfaces three independent flag systems from `FeatureFlagsService`.
+ * Surfaces the independent flag systems from `FeatureFlagsService`.
  *
  * - Local dev flags (`flags`), DB-backed via `observeFlags()`
- * - Raw remote setup flags fetched from the Ankara config (`remoteBackendFlags`)
- * - A per-flag override layer for testing (`lnAddressOverride`)
- * - `isLnAddressEnabled` is the resolved value (override → remote → false), not the raw remote flag
+ * - Remote setup flags from the Ankara config with their testing overrides (`remoteFlags`)
  * - Request-level developer settings (`ankaraEnvironment`, `customRequestHeader`), DB-backed
  */
 export function useFeatureFlags() {
@@ -28,12 +34,7 @@ export function useFeatureFlags() {
   const [remoteSetupReady, setRemoteSetupReady] = useState(
     featureFlagsService.isRemoteSetupFetched(),
   );
-  const [isLnAddressEnabled, setIsLnAddressEnabled] = useState(
-    featureFlagsService.isLnAddressEnabled(),
-  );
-  const [lnAddressOverride, setLnAddressOverride] = useState<boolean | null>(null);
-  const [remoteBackendFlags, setRemoteBackendFlags] =
-    useState<Record<string, boolean>>(buildRemoteBackendFlags);
+  const [remoteFlags, setRemoteFlags] = useState(readRemoteFlags);
   // Initialises to PROD synchronously; the effect below patches it from DB asynchronously.
   // Brief visual inconsistency on the experimental screen is acceptable.
   const [ankaraEnvironment, setAnkaraEnvironmentState] = useState<AnkaraEnvironment>(
@@ -61,9 +62,7 @@ export function useFeatureFlags() {
   useEffect(() => {
     const syncRemote = () => {
       setRemoteSetupReady(featureFlagsService.isRemoteSetupFetched());
-      setIsLnAddressEnabled(featureFlagsService.isLnAddressEnabled());
-      setRemoteBackendFlags(buildRemoteBackendFlags());
-      void featureFlagsService.getRemoteFlagOverride('ln_address').then(setLnAddressOverride);
+      setRemoteFlags(readRemoteFlags());
     };
 
     syncRemote();
@@ -84,25 +83,20 @@ export function useFeatureFlags() {
     setCustomRequestHeaderState(value.trim());
   }, []);
 
-  const setRemoteFlagOverride = useCallback(async (name: string, value: boolean | null) => {
-    await featureFlagsService.setRemoteFlagOverride(name, value);
-    if (name === 'ln_address') {
-      setLnAddressOverride(await featureFlagsService.getRemoteFlagOverride('ln_address'));
-    }
-    setIsLnAddressEnabled(featureFlagsService.isLnAddressEnabled());
+  const setRemoteFlagOverride = useCallback(async (key: RemoteFlagKey, value: boolean | null) => {
+    await featureFlagsService.setRemoteFlagOverride(key, value);
   }, []);
 
   return {
     flags,
     setFlag,
     remoteSetupReady,
-    isLnAddressEnabled,
+    remoteFlags,
+    setRemoteFlagOverride,
+    isLnAddressEnabled: remoteFlags[RemoteFlagKeys.lnAddress].active,
     ankaraEnvironment,
     setAnkaraEnvironment,
     customRequestHeader,
     setCustomRequestHeader,
-    lnAddressOverride,
-    remoteBackendFlags,
-    setRemoteFlagOverride,
   };
 }

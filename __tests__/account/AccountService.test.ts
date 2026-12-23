@@ -433,6 +433,15 @@ describe('AccountService', () => {
       expect(state.authState.status).toBe('authenticated');
       expect(mockSecureDelete).not.toHaveBeenCalled();
     });
+
+    it('should treat a stored profile without a token as signed out', async () => {
+      mockSecureGet.mockResolvedValue(null);
+
+      await accountService.initialize(WALLET_ID);
+
+      expect(accountService.getState(WALLET_ID).authState.status).toBe('unauthenticated');
+      expect(mockAnkaraClient.getUser).not.toHaveBeenCalled();
+    });
   });
 
   // ============================================================================
@@ -483,6 +492,45 @@ describe('AccountService', () => {
       await privateService.getAccessToken(WALLET_ID);
 
       expect(mockAnkaraClient.refreshToken).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('token refresh failure', () => {
+    beforeEach(() => {
+      mockSecureGet.mockResolvedValue(JSON.stringify(makeTokenResponse()));
+      mockIsTokenExpired.mockReturnValue(true);
+      mockGetWalletById.mockReturnValue({ profileResponse: makeProfile() });
+    });
+
+    it.each([
+      ['a timeout', new HttpTimeoutError('Request timeout: POST /api/v1/auth/refresh/')],
+      ['a server error', new HttpError(502, 'Bad Gateway')],
+      ['no connection', new TypeError('Network request failed')],
+    ])('should keep the token and the session after %s', async (_label, error) => {
+      mockAnkaraClient.refreshToken.mockRejectedValue(error);
+
+      await accountService.initialize(WALLET_ID);
+      await expect(accountService.withAuth(WALLET_ID, jest.fn())).rejects.toBe(error);
+
+      expect(accountService.getState(WALLET_ID).authState.status).toBe('authenticated');
+      expect(mockSecureDelete).not.toHaveBeenCalled();
+    });
+
+    it('should sign out when Ankara rejects the refresh token', async () => {
+      const rejected = new HttpError(401, 'Token is invalid or expired');
+      mockAnkaraClient.refreshToken.mockRejectedValue(rejected);
+      setStateDirectly(WALLET_ID, {
+        ...DEFAULT_ACCOUNT_STATE,
+        authState: { status: 'authenticated', profile: makeProfile() },
+      });
+      const call = jest.fn();
+
+      await expect(accountService.withAuth(WALLET_ID, call)).rejects.toBe(rejected);
+
+      expect(call).not.toHaveBeenCalled();
+      expect(accountService.getState(WALLET_ID).authState.status).toBe('unauthenticated');
+      expect(mockSecureDelete).toHaveBeenCalledWith(SecureStorageKeys.jan3AuthToken(WALLET_ID));
+      expect(mockClearWalletProfile).toHaveBeenCalledWith(WALLET_ID);
     });
   });
 });

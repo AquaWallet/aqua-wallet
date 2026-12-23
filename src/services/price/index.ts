@@ -8,6 +8,7 @@ export {
   nextFinerTimeframe,
   formatTrendPercent,
   formatTrendLabel,
+  getCountryReferenceCurrency,
 } from './utils';
 export { getCurrencyIsoCodes } from '../utils/helpers';
 

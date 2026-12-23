@@ -9,11 +9,12 @@ import {
   getDefaultSwapPair,
   getDefaultSwapReceive,
   getSwapPairsFor,
+  isBtcLusdtShiftPair,
   isSwapAssetVisible,
   sortByWalletOrder,
+  useAssetVisibility,
   useWallet,
   WALLET_ASSET_IDS,
-  type AssetPreferences,
 } from '../../services';
 import { logger } from '../../utils/logger';
 
@@ -21,7 +22,7 @@ const LOG_TAG = 'SwapAssetSelection';
 
 /**
  * Candidate deliver (from) assets, in display order. Filtered per render by
- * isSwapAssetVisible: regional assets (DePix/EURx) appear only when region-enabled AND listed
+ * isSwapAssetVisible: regional assets (DePix/EURx) appear only when the wallet shows them AND listed
  * by SideSwap, and MEX stays hidden via HIDDEN_SWAP_ASSETS until liquidity is confirmed.
  * Note: Lightning is NOT included - Lightning swaps via Boltz are a separate flow.
  */
@@ -32,34 +33,39 @@ export interface SwapPairChange {
 }
 
 interface UseSwapAssetSelectionOptions {
-  assetPreferences: AssetPreferences;
   sideSwapAssetIds: Set<string> | null;
+  isSideShiftPairOffered: boolean;
   onPairChanged: (change: SwapPairChange) => void;
 }
 
 export function useSwapAssetSelection({
-  assetPreferences,
   sideSwapAssetIds,
+  isSideShiftPairOffered,
   onPairChanged,
 }: UseSwapAssetSelectionOptions) {
   const navigation = useAppNavigation();
   const { getBalance, isLoading: balancesLoading } = useWallet();
+  const visibility = useAssetVisibility();
 
-  // Predicate for the deliver/receive lists: region/manage-assets enablement intersected with
+  // Predicate for the deliver/receive lists: what the wallet shows intersected with
   // the SideSwap `assets` registry (see isSwapAssetVisible).
   const isVisible = useCallback(
-    (asset: Asset) => isSwapAssetVisible(asset, assetPreferences, sideSwapAssetIds),
-    [assetPreferences, sideSwapAssetIds],
+    (asset: Asset) => isSwapAssetVisible(asset, visibility, sideSwapAssetIds),
+    [visibility, sideSwapAssetIds],
   );
   const deliverAssets = useMemo(() => SWAP_DELIVER_CANDIDATES.filter(isVisible), [isVisible]);
   // Visible receive options for a deliver asset — single source for the memo below and the
   // deliver-select handler (which needs the list for a not-yet-applied deliver asset).
   const getVisibleReceiveAssets = useCallback(
-    (deliver: Asset) => getSwapPairsFor(deliver).filter(isVisible),
-    [isVisible],
+    (deliver: Asset) =>
+      getSwapPairsFor(deliver).filter(
+        receive =>
+          isVisible(receive) && (isSideShiftPairOffered || !isBtcLusdtShiftPair(deliver, receive)),
+      ),
+    [isVisible, isSideShiftPairOffered],
   );
   const defaultPair = getDefaultSwapPair(
-    sortByWalletOrder(deliverAssets, assetPreferences),
+    sortByWalletOrder(deliverAssets, visibility.compareOrder),
     getVisibleReceiveAssets,
     asset => getBalance(asset).spendable,
   );
@@ -77,7 +83,7 @@ export function useSwapAssetSelection({
       return Asset.fromId(route.params.swapReceiveAssetId);
     }
     if (route.params?.swapDeliverAssetId != null) {
-      return getDefaultSwapReceive(getVisibleReceiveAssets(deliverAsset));
+      return getDefaultSwapReceive(deliverAsset, getVisibleReceiveAssets(deliverAsset));
     }
     return defaultPair.receive;
   });
@@ -199,6 +205,7 @@ export function useSwapAssetSelection({
     deliverAssets,
     availableReceiveAssets,
     isVisible,
+    balancesLoading,
     expandedDropdown,
     handleToggleDeliverDropdown,
     handleToggleReceiveDropdown,

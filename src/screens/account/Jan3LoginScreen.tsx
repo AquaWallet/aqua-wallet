@@ -18,7 +18,7 @@ import {
 } from '../../components';
 import { useAccount, useErrorMessage, useLightningAddress, useTranslation } from '../../services';
 import { useLaunchUrl, useReturnTo } from '../../hooks';
-import { useModal, ModalType } from '../../contexts';
+import { useAppSheets } from '../../contexts';
 import { JAN3_TERMS_OF_SERVICE_URL, JAN3_PRIVACY_POLICY_URL } from '../../config/urls';
 import { logger } from '../../utils/logger';
 import { isValidEmail } from '../../utils/isValidEmail';
@@ -35,7 +35,7 @@ export const Jan3LoginScreen: React.FC = () => {
 
   const { completeAndReturn } = useReturnTo();
   const { authState, isLoading, error, sendOtp, clearError } = useAccount();
-  const { setCurrentModal } = useModal();
+  const { show } = useAppSheets();
   const lnAddress = useLightningAddress();
   const lnAddressRef = useRef(lnAddress);
   lnAddressRef.current = lnAddress;
@@ -67,12 +67,13 @@ export const Jan3LoginScreen: React.FC = () => {
       // navigation (pop(2)) and modal. Without this guard Login and OTP would
       // both navigate in the same render cycle.
       logger.log(LOG_TAG, 'Already authenticated, completing return');
-      if (!lnAddressRef.current?.shouldPromptGiftOpen) {
-        setCurrentModal(ModalType.JAN3_ACCOUNT_LINKED);
+      if (lnAddressRef.current?.shouldPromptGiftOpen) {
+        completeAndReturn();
+      } else {
+        show({ type: 'jan3AccountLinked' }, { after: completeAndReturn });
       }
-      completeAndReturn();
     }
-  }, [authState.status, email, navigation, completeAndReturn, route.params, setCurrentModal]);
+  }, [authState.status, email, navigation, completeAndReturn, route.params, show]);
 
   const handleEmailChange = (text: string) => {
     setEmail(text);

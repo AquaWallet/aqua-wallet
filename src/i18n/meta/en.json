@@ -273,7 +273,7 @@
   },
   "bitcoinChipExplorerUnavailable": {
     "approved": true,
-    "notes": "Open Settings, then Advanced, then Bitcoin Chip, then scan a chip; shown when the Blockstream request for the chip balance times out or fails. Source: src/services/pokerchip/chipErrors.ts in the Bitcoin Chip flow; English text: \"Could not reach the block explorer.\"."
+    "notes": "Open Settings, then Advanced, then Bitcoin Chip, then scan a chip; shown when the Blockstream request for the chip balance times out or fails. Source: src/services/esplora/esploraErrors.ts in the Bitcoin Chip flow; English text: \"Could not reach the block explorer.\"."
   },
   "bitcoinChipUnknownAsset": {
     "approved": true,
@@ -356,9 +356,6 @@
   "btcMapInvoiceMismatch": { "approved": false },
   "btcMapLoadFailed": { "approved": false },
   "btcMapLoadingPrice": { "approved": false },
-  "btcMapLocationPermissionMessage": { "approved": false },
-  "btcMapLocationPermissionTitle": { "approved": false },
-  "btcMapMyLocation": { "approved": false },
   "btcMapNoComments": { "approved": false },
   "btcMapNotVerified": { "approved": false },
   "btcMapOpenPlace": { "approved": false },
@@ -463,7 +460,7 @@
   },
   "connectionStatusOffline": {
     "approved": true,
-    "notes": "Open the wallet home screen and view the wallet header, balance area, tabs, or marketplace section. The string is used as list row or section title. Source: src/screens/home/HomeScreen.tsx:244 in the home wallet screen; English text: \"You are offline\"."
+    "notes": "Turn the device network off, then open Receive for BTC, L-BTC, Liquid USDt, an alt-USDt network or Lightning, or Direct Peg-In; it titles the full-page offline error. It is also the button text on the Send amount screen when providers cannot load offline. Source: src/components/receive/ReceiveErrorState.tsx, src/screens/receive/ReceiveAssetScreen.tsx, src/screens/receive/ReceiveLightningContent.tsx and src/screens/send/SendAssetAmountPage.tsx; English text: \"You Are Offline\"."
   },
   "continueLabel": {
     "approved": true,
@@ -569,13 +566,13 @@
     "approved": true,
     "notes": "Open Settings, then Wallet Details; this appears while viewing wallet info, editing the wallet, or deleting it. The string is used as list row or section title. Source: src/screens/settings/WalletDetailsScreen.tsx:42 in the settings screens; English text: \"Before removing \"{{walletName}}\", double-check that you've saved your seed phrase. Without it, you won't be able to restore your wallet or access your assets.\"."
   },
+  "depixCheckAgain": {
+    "approved": false,
+    "notes": "Retries a deposit or verification the app could not confirm. English text: \"Check again\"."
+  },
   "depixContinuePendingDeposit": {
     "approved": true,
     "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. Source: src/screens/depix/DepixDepositsListScreen.tsx:67 in the Depix deposit screens; English text: \"Continue Pending Deposit\"."
-  },
-  "depixCouldNotCreateDeposit": {
-    "approved": true,
-    "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. Source: src/screens/depix/DepixAmountEntryScreen.tsx:159 in the Depix deposit screens; English text: \"Could not create deposit. Please try again.\"."
   },
   "depixDepositStatusCanceled": {
     "approved": false,
@@ -593,9 +590,165 @@
     "approved": false,
     "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as error or validation message. Source: src/services/depix/types.ts:94 in the Depix status helpers; English text: \"Under Review\"."
   },
-  "depixDepositUnderReview": {
-    "approved": true,
-    "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. Source: src/screens/depix/DepixDepositsListScreen.tsx:65 in the Depix deposit screens; English text: \"Deposit Under Review\"."
+  "depixBlockchainTxId": {
+    "approved": false,
+    "notes": "Deposit detail after DePix is sent. English text: \"Liquid transaction\"."
+  },
+  "depixDailyLimitRemaining": {
+    "approved": false,
+    "notes": "Amount entry. {{amount}} is the remaining daily PIX limit. English text: \"Remaining today: {{amount}}\"."
+  },
+  "depixDepositApprovedDetail": {
+    "approved": false,
+    "notes": "Deposit detail while Eulen accepted the PIX but has not sent DePix. English text: \"The PIX was accepted. DePix has not been sent yet.\"."
+  },
+  "depixDepositBlocked": {
+    "approved": false,
+    "notes": "Shown when Eulen blocks new deposits for this account. English text: \"Deposits are blocked on this account.\"."
+  },
+  "depixDepositSentDetail": {
+    "approved": false,
+    "notes": "Deposit detail once status is depix_sent. English text: \"DePix was sent to your Liquid address.\"."
+  },
+  "depixDepositStatusApproved": {
+    "approved": false,
+    "notes": "Deposit status label. PIX accepted, DePix not sent. English text: \"PIX accepted\"."
+  },
+  "depixDepositStatusNotFound": {
+    "approved": false,
+    "notes": "Deposit status label when Ankara cannot find the deposit at Eulen. English text: \"Not found\"."
+  },
+  "depixDepositStatusUnderBankReview": {
+    "approved": false,
+    "notes": "Deposit status label. English text: \"Bank review\"."
+  },
+  "depixDepositStatusWillRefund": {
+    "approved": false,
+    "notes": "Deposit status label. English text: \"Will refund\"."
+  },
+  "depixErrorAlreadyVerified": {
+    "approved": false,
+    "notes": "KYC session create when the account already has an euid. English text: \"This account is already verified.\"."
+  },
+  "depixErrorAmountTooSmall": {
+    "approved": false,
+    "notes": "Fee quote when the gross does not cover fees. English text: \"Amount is too small to cover the fee.\"."
+  },
+  "depixErrorDailyLimit": {
+    "approved": false,
+    "notes": "Create deposit rejected for the daily limit. English text: \"This deposit is above your daily limit.\"."
+  },
+  "depixErrorDepositApi": {
+    "approved": false,
+    "notes": "Eulen rejected deposit creation and nothing was stored. English text: \"The deposit could not be created. Try again.\"."
+  },
+  "depixErrorDepositNotFound": {
+    "approved": false,
+    "notes": "Status or list lookup for a missing deposit. English text: \"This deposit could not be found.\"."
+  },
+  "depixErrorEuidMismatch": {
+    "approved": false,
+    "notes": "KYC confirm when this account already has a different euid. English text: \"This account is already verified with a different identity.\"."
+  },
+  "depixErrorKycDisabled": {
+    "approved": false,
+    "notes": "Ankara has eulen_kyc turned off. English text: \"Verification is temporarily unavailable.\"."
+  },
+  "depixErrorKycProviderDisabled": {
+    "approved": false,
+    "notes": "Noviuz disabled new verification. English text: \"Verification is temporarily unavailable. Try again later.\"."
+  },
+  "depixErrorKycUnavailable": {
+    "approved": false,
+    "notes": "Noviuz or the verification URL could not be used. English text: \"Verification could not be completed. Try again.\"."
+  },
+  "depixErrorMissingEuid": {
+    "approved": false,
+    "notes": "Noviuz approved a session without an euid. English text: \"Verification is not complete yet.\"."
+  },
+  "depixErrorProfileRequired": {
+    "approved": false,
+    "notes": "Deposit or account lookup before verification. English text: \"Verify your account before depositing.\"."
+  },
+  "depixErrorRateLimited": {
+    "approved": false,
+    "notes": "Ankara or Noviuz rate limit. English text: \"Too many attempts. Wait a moment and try again.\"."
+  },
+  "depixErrorSessionForbidden": {
+    "approved": false,
+    "notes": "KYC confirm for another user's session. English text: \"This verification session belongs to another account.\"."
+  },
+  "depixErrorSessionNotFound": {
+    "approved": false,
+    "notes": "KYC confirm for a session Ankara does not have. English text: \"This verification session was not found.\"."
+  },
+  "depixErrorStatusUnavailable": {
+    "approved": false,
+    "notes": "Live deposit status could not be read. English text: \"The deposit status could not be refreshed. Try again.\"."
+  },
+  "depixErrorUserInfo": {
+    "approved": false,
+    "notes": "user-info failed and the app must not start KYC. English text: \"Account status could not be loaded. Try again.\"."
+  },
+  "depixErrorValidation": {
+    "approved": false,
+    "notes": "Request body failed Ankara validation. English text: \"Some of the information is invalid.\"."
+  },
+  "depixInvalidLiquidAddress": {
+    "approved": false,
+    "notes": "Receive address is not a confidential Liquid address Ankara accepts. English text: \"A confidential Liquid address is required.\"."
+  },
+  "depixKycAmountHint": {
+    "approved": false,
+    "notes": "KYC amount field, prefilled with the tested default. English text: \"You can change this amount. {{amount}} is the minimum that has worked.\"."
+  },
+  "depixKycExpiredFinal": {
+    "approved": false,
+    "notes": "Pix verification expired after the 24 hour window. English text: \"This verification expired. You can start again.\"."
+  },
+  "depixKycExpiredWindow": {
+    "approved": false,
+    "notes": "Expired pix session that can still be confirmed. English text: \"This PIX can still be confirmed for up to 24 hours. Do not start another verification yet.\"."
+  },
+  "depixKycIdentityConflict": {
+    "approved": false,
+    "notes": "This identity is verified on another JAN3 account. English text: \"This identity is already verified on another JAN3 account, so deposits are unavailable here.\"."
+  },
+  "depixKycInstruction": {
+    "approved": false,
+    "notes": "Explains the verification PIX is not a deposit. English text: \"To verify, you pay a PIX. That amount arrives as DePix on your Liquid address, with no JAN3 fee, and it does not appear in your deposit history.\"."
+  },
+  "depixKycOpenAgain": {
+    "approved": false,
+    "notes": "Reopens the Noviuz page in the system browser. English text: \"Open verification page\"."
+  },
+  "depixKycRejected": {
+    "approved": false,
+    "notes": "Noviuz rejected the verification. English text: \"Verification was rejected. You can start again.\"."
+  },
+  "depixKycStart": {
+    "approved": false,
+    "notes": "Starts the pix verification session. English text: \"Start verification\"."
+  },
+  "depixKycTitle": {
+    "approved": false,
+    "notes": "KYC screen title. English text: \"Verify account\"."
+  },
+  "depixKycUnderReview": {
+    "approved": false,
+    "notes": "Noviuz under_review is not approval. English text: \"Your verification is under review. Deposits stay unavailable until it is approved.\"."
+  },
+  "depixKycWaiting": {
+    "approved": false,
+    "notes": "Waiting for Noviuz while the browser session is open. English text: \"Finish verification in your browser. This screen updates automatically.\"."
+  },
+  "depixVerifyAccount": {
+    "approved": false,
+    "notes": "Deposit list button before the account is verified. English text: \"Verify account\"."
+  },
+  "depixYouReceive": {
+    "approved": false,
+    "notes": "Net DePix from the quote. English text: \"You receive\"."
   },
   "depixEmptyCtaAboutDescription": {
     "approved": true,
@@ -637,10 +790,6 @@
     "approved": true,
     "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as list row or section title. Source: src/screens/depix/DepixDepositQrScreen.tsx:100 in the Depix deposit screens; English text: \"Eulen processing fee\"."
   },
-  "depixFailedToLoadDeposits": {
-    "approved": true,
-    "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as list row or section title. Source: src/screens/depix/DepixDepositsListScreen.tsx:133 in the Depix deposit screens; English text: \"Failed to load deposits\"."
-  },
   "depixGetDepixTitle": {
     "approved": true,
     "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as top app bar title. Source: src/screens/depix/DepixAmountEntryScreen.tsx:171 and 3 other locations in the Depix deposit screens; English text: \"Get DePix\"."
@@ -648,10 +797,6 @@
   "depixListSubtitle": {
     "approved": true,
     "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as rendered text. Source: src/screens/depix/DepixDepositsListScreen.tsx:94 in the Depix deposit screens; English text: \"Swap Brazilian Pix to DePix on Liquid. Hold value, move freely, stay private.\"."
-  },
-  "depixNoDepositsYet": {
-    "approved": true,
-    "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as list row or section title. Source: src/screens/depix/DepixDepositsListScreen.tsx:139 in the Depix deposit screens; English text: \"No deposits yet\"."
   },
   "depixPixCodeCopied": {
     "approved": true,
@@ -668,10 +813,6 @@
   "depixSwapInputDirection": {
     "approved": true,
     "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as accessibility label. Source: src/screens/depix/DepixAmountEntryScreen.tsx:218 in the Depix deposit screens; English text: \"Swap input direction\"."
-  },
-  "depixSwapServiceFee": {
-    "approved": true,
-    "notes": "Open the Depix flow from the app, enter a deposit amount, create a Pix deposit, or view deposit status/details. The string is used as list row or section title. Source: src/screens/depix/DepixDepositQrScreen.tsx:92 in the Depix deposit screens; English text: \"Swap service fee\"."
   },
   "depixUnableToCalculateFee": {
     "approved": true,
@@ -947,6 +1088,10 @@
   "experimentalCustomHeaderHint": {
     "approved": false,
     "notes": "Open Settings, then Experimental Features; assistive text under the custom header field. {{header}} is the HTTP header name. Source: src/screens/settings/ExperimentalFeaturesScreen.tsx; English text: \"Sent as {{header}} on every request to JAN3 backends. Leave empty to disable.\"."
+  },
+  "experimentalSideShiftSwap": {
+    "approved": false,
+    "notes": "Open Settings, then Experimental Features; Remote Setup Overrides toggle that offers BTC <> Liquid USDT in the Swap tab, swapped through SideShift, even when the remote flag is off. Source: src/screens/settings/ExperimentalFeaturesScreen.tsx; English text: \"BTC <> Liquid USDT swaps via SideShift\"."
   },
   "experimentalSkipCooperativeRefund": {
     "approved": false,
@@ -1249,9 +1394,6 @@
   "giftCardOrderStatusUnpaid": {
     "approved": false
   },
-  "giftCardOrderStatusConfirming": {
-    "approved": false
-  },
   "giftCardOrderStatusDelivered": {
     "approved": false
   },
@@ -1382,6 +1524,10 @@
   "insufficientBalance": {
     "approved": true,
     "notes": "Start Send and enter more than the wallet can spend; this appears in the insufficient-balance bottom sheet. The string is used as rendered text. Source: src/components/send/InsufficientBalanceSheet.tsx:63 in the send form components; English text: \"Insufficient Balance\"."
+  },
+  "insufficientBalanceAdjustAmountMessage": {
+    "approved": false,
+    "notes": "Message of the Insufficient Balance modal sheet on a cross-chain USDt send review (e.g. to Tron via SideShift), shown when the balance can't cover the amount plus the swap provider's and network fees. The sheet's button, \"Go Back\", returns to the amount step."
   },
   "insufficientBalanceFeeMessage": {
     "approved": true,
@@ -1607,10 +1753,6 @@
     "approved": true,
     "notes": "Start Send, choose an asset, then enter or paste the recipient address/invoice on the address step. Source: src/screens/send/SendAssetAddressPage.tsx:334 and 1 other location in the send flow; English text: \"Lightning Invoice\"."
   },
-  "lightningAddressChangeWarning": {
-    "approved": true,
-    "notes": "Open the Lightning address feature from account/settings and edit or claim a JAN3 Lightning address. The string is used as rendered text. Source: src/screens/lightning-address/LnAddressEditScreen.tsx:170; English text: \"Please note that payments sent to your previous address will no longer work.\"."
-  },
   "lightningAddressCopied": {
     "approved": true,
     "notes": "Tap Receive, choose Lightning Address mode, and view or copy the JAN3 Lightning Address. The string is used as toast. Source: src/screens/receive/ReceiveLightningAddressContent.tsx:37 in the receive flow; English text: \"Lightning address copied\"."
@@ -1634,6 +1776,14 @@
   "lightningSwapDetails": {
     "approved": true,
     "notes": "Start Send, enter recipient and amount, then review the transaction before sliding to send. The string is used as rendered text. Source: src/screens/send/SendAssetReviewPage.tsx:583 in the send flow; English text: \"Lightning Swap Details\"."
+  },
+  "lightningSwapInfoBody": {
+    "approved": true,
+    "notes": "Body of the info sheet opened from the (i) icon next to \"Lightning Swap Details\" on Confirm Send and the gift card purchase review. Source: src/components/send/LightningSwapDetailsSection.tsx."
+  },
+  "lightningSwapInfoTitle": {
+    "approved": true,
+    "notes": "Title of the info sheet opened from the (i) icon next to \"Lightning Swap Details\"; also the icon's accessibility label. Source: src/components/send/LightningSwapDetailsSection.tsx."
   },
   "lightningWillBeSwapped": {
     "approved": true,
@@ -1837,19 +1987,11 @@
   },
   "marketplaceTileGiftCardsBitgiftedSubtitle": {
     "approved": false,
-    "notes": "Marketplace tile for the bitgifted gift-card provider, shown instead of the TBC tile when that provider is active. Source: src/screens/home/marketplaceTileRegistry.tsx."
+    "notes": "Marketplace tile for the bitgifted gift-card provider. Source: src/screens/home/marketplaceTileRegistry.tsx."
   },
   "marketplaceTileGiftCardsBitgiftedTitle": {
     "approved": false,
-    "notes": "Marketplace tile for the bitgifted gift-card provider, shown instead of the TBC tile when that provider is active. Source: src/screens/home/marketplaceTileRegistry.tsx."
-  },
-  "marketplaceTileGiftCardsSubtitle": {
-    "approved": true,
-    "notes": "Open the wallet home screen and view the wallet header, balance area, tabs, or marketplace section. Source: src/screens/home/marketplaceTileRegistry.tsx:71 in the home wallet screen; English text: \"Buy gift cards with Bitcoin\"."
-  },
-  "marketplaceTileGiftCardsTitle": {
-    "approved": true,
-    "notes": "Open the wallet home screen and view the wallet header, balance area, tabs, or marketplace section. Source: src/screens/home/marketplaceTileRegistry.tsx:70 in the home wallet screen; English text: \"Gift Cards\"."
+    "notes": "Marketplace tile for the bitgifted gift-card provider. Source: src/screens/home/marketplaceTileRegistry.tsx."
   },
   "marketplaceTileLendSubtitle": {
     "approved": true,
@@ -2088,7 +2230,7 @@
   },
   "priceChartRatesNotUpdated": {
     "approved": false,
-    "notes": "Open the full-screen Bitcoin price chart while the price could not be refreshed; this is the Toast message above the chart bottom, with the time of the last successful update as time (24-hour HH:mm, or a date and time when it is not today). Source: src/components/PriceChart/PriceChartModal.tsx; English text: \"Rates not updated. Showing rates from {{time}}.\""
+    "notes": "Open the full-screen Bitcoin price chart while the price could not be refreshed; this is the Toast message above the chart bottom, with the time of the last successful update as time (in the app language's 12- or 24-hour clock, e.g. \"2:46 PM\" in English, or a date and time when it is not today). Source: src/components/PriceChart/PriceChartModal.tsx; English text: \"Rates not updated. Showing rates from {{time}}.\""
   },
   "priceChartSelectTimeframeHint": {
     "approved": false,
@@ -2209,6 +2351,10 @@
   "receive": {
     "approved": true,
     "notes": "Open the wallet home screen; this appears in the main wallet action row. Source: src/components/WalletHeader/WalletHeader.tsx:63 and 2 other locations in the wallet header actions, receive flow, transaction screens; English text: \"Receive\"."
+  },
+  "receiveAddressLoadError": {
+    "approved": true,
+    "notes": "Open Receive > L-BTC > Direct Peg-In, or Receive for BTC, L-BTC or Liquid USDt, while the address fails to load with the device still online (offline shows the no-internet copy). Body of the full-page error under \"Something Went Wrong\". Source: src/screens/receive/DirectPegInScreen.tsx and src/screens/receive/ReceiveAssetScreen.tsx; English text: \"We couldn't load your address. Check your connection and try again.\"."
   },
   "receiveAltUsdtSwapWarning": {
     "approved": false,
@@ -2353,10 +2499,6 @@
   "recipientGets": {
     "approved": true,
     "notes": "Open a sent transaction from history; this appears on the send transaction details screen, fee explanation, proof, or explorer links. The string is used as list row or section title. Source: src/screens/transactions/SendTransactionDetailsScreen.tsx:180 in the transaction screens; English text: \"Recipient gets\"."
-  },
-  "redeposited": {
-    "approved": true,
-    "notes": "Open the wallet or asset transaction list; this appears as the transaction row title, status, fee label, or action. The string is used as error or validation message. Source: src/components/Transaction/AquaTransactionItem.tsx:95 and 2 other locations in the transaction components; English text: \"Redeposited\"."
   },
   "redepositing": {
     "approved": true,
@@ -2768,6 +2910,10 @@
     "approved": true,
     "notes": "Open the SMS4Sats marketplace plugin and move through country selection, service selection, invoice payment, waiting, failure, or completion. The string is used as list row or section title. Source: src/plugins/sms4sats/screens/views/InvoiceView.tsx:55 and 2 other locations in the SMS4Sats plugin, swap screens; English text: \"Service\"."
   },
+  "serviceCopySwapData": {
+    "approved": false,
+    "notes": "Open Swap Orders and open any Lightning swap (send or receive). Tappable row that copies the swap's data as JSON for support. {{serviceName}} is the Lightning provider (e.g. Indra). Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"Copy {{serviceName}} Data\"."
+  },
   "serviceCurrentlyDown": {
     "approved": false,
     "notes": "Tap Receive, choose an asset/network, then view the generated QR/address screen or unavailable receive state. The string is used as list row or section title. Source: src/screens/receive/ReceiveAssetScreen.tsx:291 in the receive flow; English text: \"This service is currently down. Please try again later or contact Support.\"."
@@ -2971,6 +3117,10 @@
   "showSeedPhrase": {
     "approved": true,
     "notes": "Open Settings, choose View Seed Phrase or backup recovery phrase, and pass the warning screen before revealing sensitive wallet backup data. The string is used as button/action label. Source: src/screens/settings/SeedPhraseWarningScreen.tsx:84 and 1 other location in the settings screens; English text: \"Show Seed Phrase\"."
+  },
+  "sideSwapFee": {
+    "approved": true,
+    "notes": "Fee row for a USDt send whose fee is paid in USDt (SideSwap Taxi): SideSwap's charge plus the Liquid network fee it covers."
   },
   "skip": {
     "approved": true,
@@ -3215,6 +3365,18 @@
     "approved": false,
     "notes": "Open Swap Orders, Active tab, and open a Lightning receive (reverse swap) whose lockup has not been claimed. Title of the tappable row that retries the claim. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"Claim now\"."
   },
+  "swapOrderDetailClaimSentBody": {
+    "approved": false,
+    "notes": "Open Swap Orders, Active tab, and open a Lightning receive (reverse swap) whose claim transaction is broadcast and not yet confirmed. Explanatory row above the Send again action. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"The claim transaction is sent and waits for confirmation. The app sends it again if the network drops it.\"."
+  },
+  "swapOrderDetailClaimSentBodyRetriesEnded": {
+    "approved": false,
+    "notes": "Same row as swapOrderDetailClaimSentBody for an order created more than 28 days ago, once automatic retries have ended. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"The claim transaction is sent and waits for confirmation. The app no longer sends it again on its own. Tap Send again if it does not confirm.\"."
+  },
+  "swapOrderDetailClaimSendAgain": {
+    "approved": false,
+    "notes": "Open Swap Orders, Active tab, and open a Lightning receive (reverse swap) whose claim transaction is broadcast and not yet confirmed. Title of the tappable row that broadcasts the same claim transaction again. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"Send again\"."
+  },
   "swapOrderDetailRefundPendingTitle": {
     "approved": false,
     "notes": "Open Swap Orders, History tab, and open a failed or expired Lightning send whose L-BTC lockup has not been refunded. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"Refund pending\"."
@@ -3238,6 +3400,10 @@
   "swapOrderDetailSettlementPendingRetriesEnded": {
     "approved": false,
     "notes": "Same toast as swapOrderDetailSettlementPending for an order created more than 28 days ago, once automatic retries have ended. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"Nothing to settle yet. The app no longer retries on its own. Try again later.\"."
+  },
+  "swapOrderDetailSwapDataLabel": {
+    "approved": false,
+    "notes": "Fills {{label}} in the swapOrderDetailCopied toast after Copy {{serviceName}} Data on a Lightning swap order, giving \"Indra data copied\". {{serviceName}} is the Lightning provider. Source: src/screens/swap/SwapOrderDetailScreen.tsx; English text: \"{{serviceName}} data\"."
   },
   "swapOrderDetailSettlementFailed": {
     "approved": false,
@@ -3330,6 +3496,10 @@
   "swapReviewFeePaidByYou": {
     "approved": false,
     "notes": "Start a swap from the wallet, choose from/to assets, and proceed to limits, provider selection, review, or order details. Source: src/components/swap/SwapFeeBreakdownCard.tsx:71 in the swap components; English text: \"From your balance\"."
+  },
+  "swapReviewSideShiftServiceFee": {
+    "approved": false,
+    "notes": "Swap tab, BTC <> Liquid USDT (an experimental feature), Next, then the fee card on Confirm Swap: SideShift's cut, shown as a percent because it is priced into the rate. Source: src/components/swap/SwapFeeBreakdownCard.tsx; English text: \"SideShift Service Fee\"."
   },
   "swapReviewTimingInfo": {
     "approved": true,
@@ -3982,7 +4152,7 @@
   },
   "bitcoinChipBroadcastRejected": {
     "approved": true,
-    "notes": "Open Settings, then Advanced, then Bitcoin Chip, scan a chip, tap Sweep to Wallet and confirm; shown when the Bitcoin network rejects the signed transaction. The node's own reason appears under Details. Source: src/services/pokerchip/chipErrors.ts in the Bitcoin Chip sweep flow; English text: \"The network would not accept the sweep.\"."
+    "notes": "Open Settings, then Advanced, then Bitcoin Chip, scan a chip, tap Sweep to Wallet and confirm; shown when the Bitcoin network rejects the signed transaction. The node's own reason appears under Details. Source: src/services/esplora/esploraErrors.ts in the Bitcoin Chip sweep flow; English text: \"The network would not accept the sweep.\"."
   },
   "bitcoinChipSweepBelowDust": {
     "approved": true,
@@ -4423,5 +4593,17 @@
   "sendFeeUsdtUnavailableMessage": {
     "approved": false,
     "notes": "Liquid USDT send review (also a USDT send to another network), text of the card titled \"USDT fee unavailable\". English: \"Couldn't sync your Liquid wallet. Tap to try again.\". Source: src/components/send/SendFeeSection.tsx."
+  },
+  "backupReminderCountdownBackedUp": {
+    "approved": false,
+    "notes": "Settings, Advanced, five taps on the title, then Experimental: turn on \"Backup reminder countdown\" and open Home with a wallet whose seed phrase is backed up; shown next to the AQUA logo instead of the countdown, because no backup reminder will come. Source: src/screens/home/BackupReminderCountdown.tsx; English text: \"Backed up\"."
+  },
+  "backupReminderCountdownNoFunds": {
+    "approved": false,
+    "notes": "Settings, Advanced, five taps on the title, then Experimental: turn on \"Backup reminder countdown\" and open Home with a wallet that has never received funds; shown next to the AQUA logo instead of the countdown, because the backup reminder only starts after the first receive. Source: src/screens/home/BackupReminderCountdown.tsx; English text: \"No funds yet\"."
+  },
+  "experimentalBackupReminderCountdown": {
+    "approved": false,
+    "notes": "Label of the toggle on Settings, Advanced, five taps on the title, then Experimental, that shows on Home, next to the AQUA logo, the time left until the next backup reminder (days:hours:minutes). Source: src/screens/settings/ExperimentalFeaturesScreen.tsx; English text: \"Backup reminder countdown\"."
   }
 }

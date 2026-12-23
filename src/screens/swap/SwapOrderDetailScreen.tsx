@@ -22,6 +22,7 @@ import {
   truncateString,
   formatOrderErrorMessage,
   hasMismatchedSwapSecrets,
+  lnSwapDataJson,
 } from '../../services/swap/swapOrderUtils';
 import { getServiceSupportUrl } from '../../config/urls';
 import { getProviderOrderUrl } from '../../services/swap/swapOrderUtils';
@@ -41,7 +42,7 @@ export const SwapOrderDetailScreen: React.FC = () => {
   const { showToast } = useAquaToast();
   const { t } = useTranslation();
 
-  const { order, isLoading, retrySettlement } = useSwapOrder(orderId);
+  const { order, isLoading, retrySettlement, canSignSettlement } = useSwapOrder(orderId);
 
   const copyToClipboard = useCallback(
     (text: string, label: string) => {
@@ -72,9 +73,16 @@ export const SwapOrderDetailScreen: React.FC = () => {
   const claimPending =
     !!order &&
     isLightning &&
+    canSignSettlement &&
     getLnSwapKind(order) === LnSwapKind.REVERSE &&
-    !order.claimTxHash &&
-    (order.status === SwapOrderStatus.PROCESSING || order.status === SwapOrderStatus.EXCHANGING);
+    // A broadcast claim can still drop from the mempool, so the action stays until it confirms.
+    (order.status === SwapOrderStatus.CLAIMING ||
+      (!order.claimTxHash &&
+        (order.status === SwapOrderStatus.PROCESSING ||
+          order.status === SwapOrderStatus.EXCHANGING)));
+  // The claim is on its way, so the copy must not say the payment is unclaimed.
+  const claimSent =
+    claimPending && order.status === SwapOrderStatus.CLAIMING && !!order.claimTxHash;
   const refundPending =
     !!order &&
     isLightning &&
@@ -118,6 +126,7 @@ export const SwapOrderDetailScreen: React.FC = () => {
   // side, so those rows get middle-ellipsis instead of wrapping a ~300-char string.
   const isLightningDeposit = !!sendAsset?.isLightning();
   const isLightningSettle = !!receiveAsset?.isLightning();
+  const isLightningSend = isLightning && isLightningSettle;
   const depositNum = order?.depositAmount ? Number(order.depositAmount) : NaN;
   const formattedDepositAmount =
     !isNaN(depositNum) && depositNum > 0 && sendAsset
@@ -240,7 +249,9 @@ export const SwapOrderDetailScreen: React.FC = () => {
           {order.depositAddress && (
             <>
               <AquaListItem
-                title={t('depositAddress')}
+                title={
+                  isLightningSend ? t('sendTransactionDetailsLockupAddress') : t('depositAddress')
+                }
                 contentWidget={
                   <AquaAddressText
                     address={order.depositAddress}
@@ -252,7 +263,12 @@ export const SwapOrderDetailScreen: React.FC = () => {
                 }
                 iconTrailing={<AquaIcon.copy size={18} color={theme.colors.textSecondary} />}
                 onTap={() =>
-                  copyToClipboard(order.depositAddress, t('swapOrderDetailDepositAddressLabel'))
+                  copyToClipboard(
+                    order.depositAddress,
+                    isLightningSend
+                      ? t('sendTransactionDetailsLockupAddress')
+                      : t('swapOrderDetailDepositAddressLabel'),
+                  )
                 }
               />
               <AquaDivider />
@@ -357,7 +373,11 @@ export const SwapOrderDetailScreen: React.FC = () => {
                     : 'swapOrderDetailRefundPendingTitle',
                 )}
                 subtitle={t(
-                  claimPending
+                  claimSent
+                    ? retriesEnded
+                      ? 'swapOrderDetailClaimSentBodyRetriesEnded'
+                      : 'swapOrderDetailClaimSentBody'
+                    : claimPending
                     ? retriesEnded
                       ? 'swapOrderDetailClaimPendingBodyRetriesEnded'
                       : 'swapOrderDetailClaimPendingBody'
@@ -366,12 +386,35 @@ export const SwapOrderDetailScreen: React.FC = () => {
               />
               <AquaDivider />
               <AquaListItem
-                title={t(claimPending ? 'swapOrderDetailClaimNow' : 'swapOrderDetailRefundNow')}
+                title={t(
+                  claimSent
+                    ? 'swapOrderDetailClaimSendAgain'
+                    : claimPending
+                    ? 'swapOrderDetailClaimNow'
+                    : 'swapOrderDetailRefundNow',
+                )}
                 titleColor={isRetrying ? theme.colors.textSecondary : theme.colors.accentBrand}
                 iconTrailing={
                   <AquaIcon.chevronForward size={18} color={theme.colors.textSecondary} />
                 }
                 onTap={isRetrying ? undefined : onRetrySettlement}
+              />
+              <AquaDivider />
+            </>
+          )}
+
+          {isLightning && (
+            <>
+              <AquaListItem
+                title={t('serviceCopySwapData', { serviceName: serviceDisplayName })}
+                titleColor={theme.colors.accentBrand}
+                iconTrailing={<AquaIcon.copy size={18} color={theme.colors.textSecondary} />}
+                onTap={() =>
+                  copyToClipboard(
+                    lnSwapDataJson(order),
+                    t('swapOrderDetailSwapDataLabel', { serviceName: serviceDisplayName }),
+                  )
+                }
               />
               <AquaDivider />
             </>

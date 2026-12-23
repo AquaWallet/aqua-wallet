@@ -142,6 +142,7 @@ export function rowToSwapOrder(row: SqlRow): SwapOrder {
     payoutTxHash: asText(row.payout_tx_hash),
     claimTxHash: asText(row.claim_tx_hash),
     refundTxHash: asText(row.refund_tx_hash),
+    claimTxHex: asText(row.claim_tx_hex),
     refundTxHex: asText(row.refund_tx_hex),
     exchangeRate: asText(row.exchange_rate),
     fiatRateAtExecution: asText(row.fiat_rate_at_execution),
@@ -197,6 +198,7 @@ export function swapOrderToColumns(o: Partial<SwapOrder>): Record<string, SqlPar
   text('payout_tx_hash', o.payoutTxHash);
   text('claim_tx_hash', o.claimTxHash);
   text('refund_tx_hash', o.refundTxHash);
+  text('claim_tx_hex', o.claimTxHex);
   text('refund_tx_hex', o.refundTxHex);
   text('exchange_rate', o.exchangeRate);
   text('fiat_rate_at_execution', o.fiatRateAtExecution);

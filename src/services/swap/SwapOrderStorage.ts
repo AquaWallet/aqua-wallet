@@ -39,6 +39,7 @@ export const ACTIVE_STATUSES: SwapOrderStatus[] = [
   SwapOrderStatus.PROCESSING,
   SwapOrderStatus.EXCHANGING,
   SwapOrderStatus.SENDING,
+  SwapOrderStatus.CLAIMING,
   SwapOrderStatus.REFUNDING,
 ];
 
@@ -88,6 +89,7 @@ export interface SwapOrderInput {
   payoutTxHash?: string;
   claimTxHash?: string;
   refundTxHash?: string;
+  claimTxHex?: string;
   refundTxHex?: string;
   exchangeRate?: string;
   fiatRateAtExecution?: string;
@@ -202,14 +204,22 @@ class SwapOrderStorageService {
         | 'errorMessage'
       >
     >,
-  ): Promise<void> {
+    options?: { unlessStatusIn?: readonly SwapOrderStatus[] },
+  ): Promise<boolean> {
     const order = await this.getByOrderId(orderId);
     if (!order) {
       logger.warn(LOG_TAG, `Order not found for status update: ${orderId}`);
-      return;
+      return false;
     }
 
+    let written = false;
     await databaseService.mutate([TABLE], async tx => {
+      // Read inside the transaction: a check made before it can be outrun by a concurrent write.
+      const skipFor = options?.unlessStatusIn;
+      if (skipFor?.length) {
+        const [row] = tx.execute(`SELECT status FROM ${TABLE} WHERE order_id = ?`, [orderId]);
+        if (row && skipFor.includes(row.status as SwapOrderStatus)) return;
+      }
       const cols: Record<string, SqlParam> = { status, updated_at: Date.now() };
       if (updates?.onchainTxHash) cols.onchain_tx_hash = updates.onchainTxHash;
       if (updates?.payoutTxHash) cols.payout_tx_hash = updates.payoutTxHash;
@@ -226,9 +236,12 @@ class SwapOrderStorageService {
         ...Object.values(cols),
         orderId,
       ]);
+      written = true;
     });
+    if (!written) return false;
 
     await this.rekeyGhostTxMetadata(order, updates);
+    return true;
   }
 
   /**
@@ -243,15 +256,57 @@ class SwapOrderStorageService {
    * Deliberately not part of `updateStatus`: an attempt is not a status.
    */
   async markRefundBroadcastAttempt(orderId: string, signedHex: string): Promise<void> {
+    await this.markBroadcastAttempt('refund_tx_hex', orderId, signedHex);
+    logger.log(LOG_TAG, `Refund handed over for ${orderId}`);
+  }
+
+  /**
+   * The claim counterpart of `markRefundBroadcastAttempt`, written before the broadcast for the
+   * same reason. The hex also outlives the broadcast: a claim that drops from the mempool is
+   * sent again from it until the chain confirms it.
+   */
+  async markClaimBroadcastAttempt(orderId: string, signedHex: string): Promise<void> {
+    await this.markBroadcastAttempt('claim_tx_hex', orderId, signedHex);
+    logger.log(LOG_TAG, `Claim handed over for ${orderId}`);
+  }
+
+  private async markBroadcastAttempt(
+    column: 'claim_tx_hex' | 'refund_tx_hex',
+    orderId: string,
+    signedHex: string,
+  ): Promise<void> {
+    await databaseService.mutate([TABLE], async tx => {
+      tx.execute(`UPDATE ${TABLE} SET ${column} = ?, updated_at = ? WHERE order_id = ?`, [
+        signedHex,
+        Date.now(),
+        orderId,
+      ]);
+    });
+  }
+
+  /**
+   * Forget a claim the network refused, so the next attempt signs a new one. Only a claim still
+   * waiting for its confirmation is dropped: a write racing the confirmation must not undo it.
+   */
+  async discardClaimBroadcast(orderId: string): Promise<void> {
     await databaseService.mutate([TABLE], async tx => {
       tx.execute(
         `UPDATE ${TABLE}
-            SET refund_tx_hex = ?, updated_at = ?
-          WHERE order_id = ?`,
-        [signedHex, Date.now(), orderId],
+            SET claim_tx_hex = NULL,
+                claim_tx_hash = NULL,
+                status = CASE WHEN status = ? THEN ? ELSE status END,
+                updated_at = ?
+          WHERE order_id = ? AND status <> ?`,
+        [
+          SwapOrderStatus.CLAIMING,
+          SwapOrderStatus.EXCHANGING,
+          Date.now(),
+          orderId,
+          SwapOrderStatus.COMPLETED,
+        ],
       );
     });
-    logger.log(LOG_TAG, `Refund handed over for ${orderId}`);
+    logger.log(LOG_TAG, `Claim dropped for ${orderId}`);
   }
 
   /**

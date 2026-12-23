@@ -8,11 +8,13 @@ jest.mock('../../src/services/wallet/WalletService', () => ({
   walletService: { getBalance: jest.fn() },
 }));
 
+import {
+  EsploraBroadcastRejectedError,
+  EsploraUnavailableError,
+} from '../../src/services/esplora/esploraErrors';
 import { ChipService, type ChipBalance } from '../../src/services/pokerchip/ChipService';
 import { detectChipChain, normalizeChipScan } from '../../src/services/pokerchip/chipAddress';
 import {
-  ChipBroadcastRejectedError,
-  ChipExplorerUnavailableError,
   ChipUnknownAssetError,
   ChipUnreadableAmountError,
   ChipUnsupportedAddressError,
@@ -122,16 +124,6 @@ describe('ChipService', () => {
       await service.readChip(LIQUID_ADDRESS);
       expect(lastUrl).toBe(`https://blockstream.info/liquid/api/address/${LIQUID_ADDRESS}/utxo`);
     });
-
-    it('returns a browsable explorer link per chain', async () => {
-      mockUtxoResponse([]);
-      expect((await service.readChip(BTC_ADDRESS)).explorerUrl).toBe(
-        `https://blockstream.info/address/${BTC_ADDRESS}`,
-      );
-      expect((await service.readChip(LIQUID_ADDRESS)).explorerUrl).toBe(
-        `https://blockstream.info/liquid/address/${LIQUID_ADDRESS}`,
-      );
-    });
   });
 
   describe('readChip', () => {
@@ -222,9 +214,7 @@ describe('ChipService', () => {
         .mockRejectedValue(
           Object.assign(new Error('Aborted'), { name: 'AbortError' }),
         ) as unknown as typeof fetch;
-      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
-      );
+      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(EsploraUnavailableError);
     });
 
     it('rejects a chip whose outputs are confidential', async () => {
@@ -236,23 +226,17 @@ describe('ChipService', () => {
 
     it('wraps an explorer HTTP failure', async () => {
       mockUtxoResponse(null, false, 502);
-      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
-      );
+      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(EsploraUnavailableError);
     });
 
     it('wraps a non-array explorer body', async () => {
       mockUtxoResponse({ error: 'nope' });
-      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
-      );
+      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(EsploraUnavailableError);
     });
 
     it('wraps a network failure', async () => {
       global.fetch = jest.fn().mockRejectedValue(new Error('Network request failed'));
-      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
-      );
+      await expect(service.readChip(BTC_ADDRESS)).rejects.toBeInstanceOf(EsploraUnavailableError);
     });
 
     it('returns the outputs behind the balance, so a fee can be sized', async () => {
@@ -294,15 +278,21 @@ describe('ChipService', () => {
     const UNKNOWN_PARENT: OutspendAnswer = { status: 200, body: { spent: false } };
 
     describe.each([
-      ['a Bitcoin chip', (inputs: number) => chip(10_000, inputs), 'https://blockstream.info/api'],
+      [
+        'a Bitcoin chip',
+        (inputs: number) => chip(10_000, inputs),
+        'https://blockstream.info/api',
+        'https://mempool.space/api',
+      ],
       [
         'a Liquid chip',
         (inputs: number) => liquidChip(100_000_000, inputs),
         'https://blockstream.info/liquid/api',
+        'https://liquid.network/api',
       ],
-    ])('%s', (_label, holding, base) => {
-      const outspendUrls = ({ utxos }: ChipBalance) =>
-        utxos.map(({ txid, vout }) => `${base}/tx/${txid}/outspend/${vout}`);
+    ])('%s', (_label, holding, base, fallbackBase) => {
+      const outspendUrls = ({ utxos }: ChipBalance, api = base) =>
+        utxos.map(({ txid, vout }) => `${api}/tx/${txid}/outspend/${vout}`);
 
       it.each<[string, number, Record<number, OutspendAnswer>, boolean]>([
         ['is swept once every swept output is spent', 2, { 0: SPENT, 1: SPENT }, true],
@@ -335,14 +325,15 @@ describe('ChipService', () => {
       it.each<[string, OutspendAnswer]>([
         ['answers with an HTTP error', { status: 503, body: 'Service Unavailable' }],
         ['answers without a spent flag', { status: 200, body: { txid: 'e'.repeat(64) } }],
-      ])('rejects when the explorer %s', async (_case, answer) => {
+      ])('rejects when both explorers %s', async (_case, answer) => {
         const swept = holding(1);
         mockOutspends({ 0: answer });
 
-        await expect(service.isChipSwept(swept)).rejects.toBeInstanceOf(
-          ChipExplorerUnavailableError,
-        );
-        expect(requestedUrls).toEqual(outspendUrls(swept));
+        await expect(service.isChipSwept(swept)).rejects.toBeInstanceOf(EsploraUnavailableError);
+        expect(requestedUrls).toEqual([
+          ...outspendUrls(swept),
+          ...outspendUrls(swept, fallbackBase),
+        ]);
       });
     });
   });
@@ -371,7 +362,7 @@ describe('ChipService', () => {
       mockText(body, status === 200, status);
 
       await expect(service.fetchTxHex(TXID, 'liquid')).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
+        EsploraUnavailableError,
       );
     });
 
@@ -382,7 +373,7 @@ describe('ChipService', () => {
       global.fetch = jest.fn().mockRejectedValue(failure) as unknown as typeof fetch;
 
       await expect(service.fetchTxHex(TXID, 'liquid')).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
+        EsploraUnavailableError,
       );
     });
 
@@ -395,7 +386,7 @@ describe('ChipService', () => {
       }) as unknown as typeof fetch;
 
       await expect(service.fetchTxHex(TXID, 'liquid')).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
+        EsploraUnavailableError,
       );
     });
 
@@ -404,7 +395,7 @@ describe('ChipService', () => {
 
       const error = await service.fetchTxHex(TXID, 'liquid').catch((e: unknown) => e);
 
-      expect((error as ChipExplorerUnavailableError).toLocalizedDetail()).toBe('HTTP 404');
+      expect((error as EsploraUnavailableError).toLocalizedDetail()).toBe('HTTP 404');
     });
   });
 
@@ -424,8 +415,8 @@ describe('ChipService', () => {
 
       const error = await service.broadcast('00', 'bitcoin').catch((e: unknown) => e);
 
-      expect(error).toBeInstanceOf(ChipBroadcastRejectedError);
-      expect((error as ChipBroadcastRejectedError).toLocalizedDetail()).toBe(
+      expect(error).toBeInstanceOf(EsploraBroadcastRejectedError);
+      expect((error as EsploraBroadcastRejectedError).toLocalizedDetail()).toBe(
         'sendrawtransaction RPC error -26: min relay fee not met',
       );
     });
@@ -439,7 +430,7 @@ describe('ChipService', () => {
     it('reports an unreachable explorer rather than a rejection', async () => {
       global.fetch = jest.fn().mockRejectedValue(new Error('Network request failed'));
       await expect(service.broadcast('00', 'bitcoin')).rejects.toBeInstanceOf(
-        ChipExplorerUnavailableError,
+        EsploraUnavailableError,
       );
     });
 
@@ -459,8 +450,8 @@ describe('ChipService', () => {
 
         const error = await service.broadcast('00', 'bitcoin').catch((e: unknown) => e);
 
-        expect(error).toBeInstanceOf(ChipExplorerUnavailableError);
-        expect((error as ChipExplorerUnavailableError).toLocalizedDetail()).toBe(`HTTP ${status}`);
+        expect(error).toBeInstanceOf(EsploraUnavailableError);
+        expect((error as EsploraUnavailableError).toLocalizedDetail()).toBe(`HTTP ${status}`);
       },
     );
 
@@ -473,8 +464,8 @@ describe('ChipService', () => {
 
       const error = await service.broadcast('00', 'bitcoin').catch((e: unknown) => e);
 
-      expect(error).toBeInstanceOf(ChipExplorerUnavailableError);
-      expect((error as ChipExplorerUnavailableError).toLocalizedDetail()).toMatch(/timed out/);
+      expect(error).toBeInstanceOf(EsploraUnavailableError);
+      expect((error as EsploraUnavailableError).toLocalizedDetail()).toMatch(/timed out/);
     });
   });
 });

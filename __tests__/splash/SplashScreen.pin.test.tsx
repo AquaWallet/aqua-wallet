@@ -80,7 +80,7 @@ jest.mock('../../src/components', () => {
   return { AquaIcon: stub, AquaText: stub };
 });
 
-jest.mock('../../src/hooks', () => ({ useNavigationBarColor: jest.fn() }));
+jest.mock('../../src/hooks', () => ({ useNavigationBarIconStyle: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
   useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),

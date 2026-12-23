@@ -2,7 +2,7 @@
  * Removes wallet data before the wallet is dropped from the wallets list:
  * every `wallet_id`-scoped SQLite row (core and plugin tables alike, in one sweep via
  * `deleteAllRowsForWallet`), the Lightning swap keys its orders put in the keychain, its
- * gift-card provider tokens, and its JAN3 session.
+ * gift-card provider tokens, its in-memory pending DePix lock, and its JAN3 session.
  *
  * Plugin secure cleanup must succeed before rows are removed. The remaining steps are
  * independent and best-effort — one failing store must not leave the rest
@@ -16,7 +16,7 @@ import { lnSwapKeyStorage } from '../swap/lightning/LnSwapKeyStorage';
 import { LnSwapKind } from '../swap/lightning/LnSwapTypes';
 import { walletSettingsService } from '../settings/WalletSettingsService';
 import { accountService } from '../account/AccountService';
-import { giftCardService } from '../giftCards/GiftCardService';
+import { clearPendingDepositLock } from '../depix/pendingDepositLock';
 import { deleteAllRowsForWallet } from '../database';
 import { secureStorage } from '../storage/SecureStorageService';
 import { logger } from '../../utils/logger';
@@ -67,8 +67,7 @@ export async function purgeWalletData(
   // Wallet ids are BIP32 fingerprints, so re-restoring the same seed reuses the id and
   // would be handed the deleted wallet's cached settings.
   walletSettingsService.clearCache(walletId);
-
-  await runStep('gift-card sessions', () => giftCardService.clearProviderSessions(walletId));
+  clearPendingDepositLock(walletId);
 
   // Keys go last, and only once their rows are really gone. A surviving order whose keys
   // were deleted throws "Keypair not found" out of every claim/refund attempt, and

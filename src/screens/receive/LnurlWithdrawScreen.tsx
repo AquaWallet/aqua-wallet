@@ -4,7 +4,7 @@
  * The redeem is two independent halves and the UI hinges on the gap between them: we create a
  * reverse swap to get an invoice, hand that invoice to the voucher's callback, and the callback
  * answering "OK" only means the service accepted it. Whether the sats actually arrived is known
- * from the swap order reaching COMPLETED, which is why the processing state waits on the order
+ * from the swap order's claim being broadcast, which is why the processing state waits on the order
  * row rather than on the HTTP response, and why a slow redeem ends in `pending` (still going,
  * claim continues in the background) instead of the failure sheet.
  */
@@ -189,9 +189,9 @@ export const LnurlWithdrawScreen: React.FC = () => {
   useEffect(() => {
     if (flowState !== 'processing' || hasHandledClaimRef.current) return;
 
-    if (order?.status === SwapOrderStatus.COMPLETED) {
+    if (order?.status === SwapOrderStatus.CLAIMING || order?.status === SwapOrderStatus.COMPLETED) {
       hasHandledClaimRef.current = true;
-      logger.log(LOG_TAG, 'Claim confirmed', { claimTxHash: order.claimTxHash });
+      logger.log(LOG_TAG, `Claim ${order.status}`, { claimTxHash: order.claimTxHash });
       setFlowState('success');
       return;
     }

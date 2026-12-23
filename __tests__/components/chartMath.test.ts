@@ -4,6 +4,7 @@ import {
   clampViewport,
   clampViewportExtended,
   computeYRange,
+  pathPointIndices,
   priceAtY,
   reanchorViewport,
   sliceViewport,
@@ -348,5 +349,17 @@ describe('sliceViewport', () => {
     expect(sliceViewport({ start: 0.5, end: 0.5 }, 10)).toBeNull();
     // Fully panned past the data on the right.
     expect(sliceViewport({ start: 1.2, end: 1.6 }, 10)).toBeNull();
+  });
+});
+
+describe('pathPointIndices', () => {
+  it('returns every index when points are at least 1 dp apart', () => {
+    const points = [{ y: 5 }, { y: 9 }, { y: 7 }, { y: 1 }, { y: 6 }];
+    expect(pathPointIndices(points, 0, 1)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('keeps first, lowest, highest and last of a shared column and drops the rest', () => {
+    const points = [{ y: 5 }, { y: 9 }, { y: 7 }, { y: 1 }, { y: 6 }, { y: 3 }];
+    expect(pathPointIndices(points, 0, 0.1)).toEqual([0, 1, 3, 5]);
   });
 });

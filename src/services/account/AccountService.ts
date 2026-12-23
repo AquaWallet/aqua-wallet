@@ -82,31 +82,28 @@ class AccountService implements IObservable<AccountUpdate> {
 
     try {
       const accessToken = await this.getAccessToken(walletId);
-
-      if (accessToken) {
-        try {
-          const profile = await getAnkaraClient().getUser(accessToken);
-          await this.applyAuthenticatedProfile(walletId, profile);
-          logger.log(LOG_TAG, `Restored auth from token for wallet: ${walletId}`);
-          void this.lnAddressRegistration?.maybeRegister(walletId);
-          return;
-        } catch (error) {
-          logger.warn(LOG_TAG, 'Failed to fetch profile with stored token', error);
-          if (error instanceof HttpError && error.status === 401) {
-            // Session is dead server-side — sign out instead of falling back to a stale cached profile.
-            await this.onUnauthorized(walletId);
-            return;
-          }
-          // Token may be invalid for another reason (network, timeout) — fall through to wallet metadata check
-        }
+      if (!accessToken) {
+        // A stored profile is not a session: without a token nothing can reach Ankara.
+        this.setState(walletId, { ...DEFAULT_ACCOUNT_STATE });
+        logger.log(LOG_TAG, `No auth token for wallet: ${walletId}`);
+        return;
       }
 
+      const profile = await getAnkaraClient().getUser(accessToken);
+      await this.applyAuthenticatedProfile(walletId, profile);
+      logger.log(LOG_TAG, `Restored auth from token for wallet: ${walletId}`);
+      void this.lnAddressRegistration?.maybeRegister(walletId);
+    } catch (error) {
+      logger.warn(LOG_TAG, `Failed to restore auth from token for wallet: ${walletId}`, error);
+      if (error instanceof HttpError && error.status === 401) {
+        // The session is dead server-side: sign out instead of falling back to the stored profile.
+        await this.onUnauthorized(walletId);
+        return;
+      }
+
+      // Any other failure keeps the token, so the stored profile stands until Ankara answers.
       const wallet = getAppService().getWalletById(walletId);
       if (wallet?.profileResponse) {
-        logger.debug(
-          LOG_TAG,
-          'Found stored profile but no valid token, restoring as authenticated',
-        );
         this.setState(walletId, {
           authState: { status: 'authenticated', profile: wallet.profileResponse },
           isLoading: false,
@@ -117,10 +114,6 @@ class AccountService implements IObservable<AccountUpdate> {
         return;
       }
 
-      this.setState(walletId, { ...DEFAULT_ACCOUNT_STATE });
-      logger.log(LOG_TAG, `No auth data for wallet: ${walletId}`);
-    } catch (error) {
-      logger.error(LOG_TAG, `Failed to initialize auth for wallet: ${walletId}`, error);
       this.setState(walletId, { ...DEFAULT_ACCOUNT_STATE });
     }
   }
@@ -283,7 +276,7 @@ class AccountService implements IObservable<AccountUpdate> {
 
   /**
    * Get a valid access token, refreshing if needed.
-   * Returns null if no token exists or refresh fails.
+   * Returns null if no token exists; a failed refresh throws.
    */
   private async getAccessToken(walletId: string): Promise<string | null> {
     const token = await this.readToken(walletId);
@@ -296,14 +289,9 @@ class AccountService implements IObservable<AccountUpdate> {
         LOG_TAG,
         `Access token expired or about to expire for wallet: ${walletId}, refreshing...`,
       );
-      try {
-        await this.refreshAccessToken(walletId);
-        const refreshed = await this.readToken(walletId);
-        return refreshed?.access || null;
-      } catch (error) {
-        logger.error(LOG_TAG, `Token refresh failed for wallet: ${walletId}`, error);
-        return null;
-      }
+      await this.refreshAccessToken(walletId);
+      const refreshed = await this.readToken(walletId);
+      return refreshed?.access || null;
     }
 
     return token.access;
@@ -315,9 +303,9 @@ class AccountService implements IObservable<AccountUpdate> {
    * getAccessToken + null-check in every method.
    */
   async withAuth<T>(walletId: string, fn: (token: string) => Promise<T>): Promise<T> {
-    const token = await this.getAccessToken(walletId);
-    if (!token) throw new Error('Not authenticated');
     try {
+      const token = await this.getAccessToken(walletId);
+      if (!token) throw new Error('Not authenticated');
       return await fn(token);
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
@@ -375,8 +363,8 @@ class AccountService implements IObservable<AccountUpdate> {
       await this.saveToken(walletId, newToken);
       logger.log(LOG_TAG, `Token refreshed for wallet: ${walletId}`);
     } catch (error) {
+      // The token stays: callers sign out on a 401, and a network failure must not end the session.
       logger.warn(LOG_TAG, `Token refresh failed for wallet: ${walletId}`, error);
-      await this.deleteToken(walletId);
       throw error;
     }
   }

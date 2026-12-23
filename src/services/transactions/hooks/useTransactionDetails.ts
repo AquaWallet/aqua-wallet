@@ -14,7 +14,7 @@ import { formatValueAtTime } from '../displayUtils';
 import { useUtils } from '../../utils/useUtils';
 import { useApp } from '../../useApp';
 import { useWalletSettings } from '../../settings/hooks/useWalletSettings';
-import { blockExplorerTxUrl, resolveBlockExplorer } from '../../settings/types';
+import { blockExplorerTxUrl } from '../../settings/types';
 import { useLiveTransaction } from './useLiveTransaction';
 import { getProviderOrderUrl } from '../../swap/swapOrderUtils';
 import { useLaunchUrl } from '../../../hooks/useLaunchUrl';
@@ -87,8 +87,6 @@ export function useTransactionDetails(
     isPending: isConfirmationPending,
   } = useLiveTransaction(transactionProp, isReceipt);
 
-  const explorer = resolveBlockExplorer(blockExplorer);
-
   const isPending = transaction.isFailed ? false : isConfirmationPending;
   const isPegIn =
     transaction.type === TransactionType.PEG && (transaction.fromAssetTicker || 'BTC') === 'BTC';
@@ -143,7 +141,7 @@ export function useTransactionDetails(
   const handleContactSupport = useLaunchUrl(supportUrl);
 
   const unblindedUrl = transaction.blindingUrl
-    ? `${explorer.liquidUrl}${transaction.blindingUrl}`
+    ? blockExplorerTxUrl(blockExplorer, transaction.blindingUrl, 'liquid')
     : null;
   const handleViewUnblindedTx = useLaunchUrl(unblindedUrl);
 

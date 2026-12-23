@@ -342,8 +342,8 @@ export const PriceChartModal: React.FC<PriceChartModalProps> = ({
       : null;
 
   return (
-    // Raw RN Modal (not ModalContext / AquaModalSheet): this is a fullscreen
-    // gesture-driven takeover, which neither of those supports.
+    // Raw RN Modal (not AquaModalSheet): this is a fullscreen
+    // gesture-driven takeover, which it does not support.
     <Modal
       visible={visible}
       animationType="none"

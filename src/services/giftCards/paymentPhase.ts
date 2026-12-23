@@ -9,7 +9,6 @@ export function isFinalPaymentPhase(phase: PaymentPhase): boolean {
 
 const PHASE_LABEL_KEYS = {
   unpaid: 'giftCardOrderStatusUnpaid',
-  confirming: 'giftCardOrderStatusConfirming',
   processing: 'giftCardOrderStatusProcessing',
   delivered: 'giftCardOrderStatusDelivered',
   failed: 'giftCardOrderStatusFailed',

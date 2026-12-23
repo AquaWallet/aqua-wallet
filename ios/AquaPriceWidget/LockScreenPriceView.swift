@@ -14,19 +14,7 @@ struct LockScreenPriceView: View {
   let formatter: PriceFormatter
   let rectangular: LockScreenRectangularStyle
 
-  // The Lock Screen tints everything by its luminance, so these greys from the design set how
-  // bright the chart reads, not its hue.
-  private static let chartLine = LinearGradient(
-    colors: [Color(red: 0x99 / 255, green: 0xA6 / 255, blue: 0xAF / 255),
-             Color(red: 0xB2 / 255, green: 0xBB / 255, blue: 0xC2 / 255)],
-    startPoint: .leading, endPoint: .trailing
-  )
-  private static let chartFill = LinearGradient(
-    colors: [Color(red: 0x89 / 255, green: 0x91 / 255, blue: 0x9B / 255),
-             Color(red: 0x89 / 255, green: 0x91 / 255, blue: 0x9B / 255).opacity(0)],
-    // The design's fill runs from 11pt to 118pt of the 113pt-high chart.
-    startPoint: UnitPoint(x: 0.5, y: 0.097), endPoint: UnitPoint(x: 0.5, y: 1.044)
-  )
+  private static let rectangularPadding: CGFloat = 12
 
   var body: some View {
     switch family {
@@ -41,13 +29,10 @@ struct LockScreenPriceView: View {
       ZStack {
         AccessoryWidgetBackground()
         VStack(spacing: 1) {
-          HStack(spacing: 2) {
-            Text("BTC").interFont(10)
-            Text(formatter.direction(of: series)).interFont(6)
-          }
+          Text("BTC \(formatter.direction(of: series))").interFont(10)
           ViewThatFits(in: .horizontal) {
-            Text(formatter.number(series.latest, places: 0)).interFont(12)
-            Text(formatter.abbreviated(series.latest)).interFont(12)
+            Text(formatter.price(series.latest, places: 0)).interFont(12)
+            Text(formatter.abbreviatedPrice(series.latest)).interFont(12)
               .lineLimit(1)
               .minimumScaleFactor(0.6)
           }
@@ -59,37 +44,40 @@ struct LockScreenPriceView: View {
       case .price:
         VStack(alignment: .leading, spacing: 2) {
           Text(formatter.price(series.latest))
-            .interFont(20)
+            .interFont(18)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
           Text(formatter.change(of: series))
-            .interFont(10)
+            .interFont(12)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
         }
+        .padding(.horizontal, Self.rectangularPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       case .chart:
         VStack(alignment: .leading, spacing: 4) {
-          // Scaled in steps rather than with minimumScaleFactor, which leaves baselineOffset
-          // unscaled and would lift the percent off centre on a shrunk long price.
+          // Scaled in steps so the price, the percent and the gap between them shrink together.
           ViewThatFits(in: .horizontal) {
             ForEach([1, 0.9, 0.8, 0.7, 0.6], id: \.self) { scale in
               chartHeader(scale: scale)
             }
           }
-          PriceChart(points: chartPoints, lineStyle: AnyShapeStyle(Self.chartLine),
-                     fillStyle: AnyShapeStyle(Self.chartFill))
+          PriceChart(points: chartPoints, lineColor: .white, lineWidth: 1.5,
+                     fillColors: [.white.opacity(0.4), .white.opacity(0)])
         }
+        .padding(.horizontal, Self.rectangularPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
     }
   }
 
-  /// One Text, so both runs keep their relative sizes. 2.18pt centres Inter 10 on the Inter 16
-  /// line, as the design does, instead of sharing its baseline.
   private func chartHeader(scale: CGFloat) -> some View {
-    (Text(formatter.price(series.latest) + " ").interFont(16 * scale)
-      + Text(formatter.percentChange(of: series)).interFont(10 * scale).baselineOffset(2.18 * scale))
-      .lineLimit(1)
+    HStack(alignment: .firstTextBaseline, spacing: 4 * scale) {
+      Text(formatter.price(series.latest)).interFont(14 * scale)
+      Text(formatter.percentChange(of: series)).interFont(10 * scale)
+    }
+    .lineLimit(1)
+    .fixedSize()
+    .frame(height: 16 * scale)
   }
 }

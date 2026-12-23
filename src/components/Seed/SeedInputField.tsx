@@ -34,9 +34,10 @@ export const SeedInputField: React.FC<SeedInputFieldProps> = ({
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
-    if (autoFocus && inputRef.current) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
+    if (!autoFocus) return;
+    // A pending focus left behind by another field would steal focus back, endlessly.
+    const timer = setTimeout(() => inputRef.current?.focus(), 100);
+    return () => clearTimeout(timer);
   }, [autoFocus]);
 
   const handleFocus = () => {

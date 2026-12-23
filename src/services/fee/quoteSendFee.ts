@@ -6,7 +6,7 @@ import { Asset, feeAssetIdFor } from '../wallet/types';
 import { LIQUID_DEFAULT_FEE_RATE } from './constants';
 import type { FeeRates } from './types';
 import { resolveSendFeeQuote, withTaxiOption } from './sendFee';
-import type { CustomFeeFloor, GdkFeeEstimate, SendFeeQuote } from './sendFee';
+import type { GdkFeeEstimate, SendFeeQuote } from './sendFee';
 import { withFeeEstimateTimeout } from '../wallet/feeEstimateTimeout';
 
 const LOG_TAG = 'quoteSendFee';
@@ -35,9 +35,8 @@ export async function quoteSendFee(params: {
   address: string;
   amount: number;
   sendAll: boolean;
-  customFeeFloor?: CustomFeeFloor;
 }): Promise<SendFeeQuote> {
-  const { asset, address, amount, sendAll, customFeeFloor } = params;
+  const { asset, address, amount, sendAll } = params;
   const networkFeeAssetId = feeAssetIdFor(asset);
   const networkFeeAssetBalance = walletService.getBalance(networkFeeAssetId)?.spendable ?? 0;
   const assetBalance = walletService.getBalance(asset.id)?.spendable ?? 0;
@@ -75,7 +74,6 @@ export async function quoteSendFee(params: {
     taxiFee: taxiResult.status === 'fulfilled' ? taxiResult.value : null,
     networkFeeAssetBalance,
     assetBalance,
-    customFeeFloor,
   });
 }
 

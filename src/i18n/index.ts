@@ -4,8 +4,9 @@
  * English-only baseline for now; other locales are a near-mechanical copy later.
  *
  * The active language is driven by the persisted `languageCode` app setting via
- * <I18nSync />. There is no device-locale auto-detection yet.
+ * <I18nSync />. Until the user picks one, that setting defaults to the phone's language.
  */
+import { I18nManager, Platform, Settings } from 'react-native';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
@@ -46,9 +47,35 @@ export const resources = {
   ja: { translation: ja },
 } as const;
 
+export function deviceLocale(): string | undefined {
+  return (
+    I18nManager.getConstants().localeIdentifier ?? Intl.DateTimeFormat().resolvedOptions().locale
+  );
+}
+
+// iOS keeps the Region setting apart from the language's country (en_NZ@rg=uszzzz), and Hermes'
+// Intl drops everything after the @, so the full identifier is read from the user defaults.
+function appleLocale(): string | undefined {
+  if (Platform.OS !== 'ios') return undefined;
+  const value: unknown = Settings.get('AppleLocale');
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function deviceCountry(): string | undefined {
+  const locale = appleLocale() ?? deviceLocale();
+  const country =
+    locale?.match(/\brg[=-]([a-z]{2})/i)?.[1] ?? locale?.match(/[-_]([A-Z]{2})(?:[-_@]|$)/)?.[1];
+  return country?.toUpperCase();
+}
+
+export function deviceLanguageCode(): keyof typeof resources {
+  const language = deviceLocale()?.slice(0, 2).toLowerCase();
+  return language && language in resources ? (language as keyof typeof resources) : 'en';
+}
+
 void i18n.use(initReactI18next).init({
   resources,
-  lng: 'en',
+  lng: deviceLanguageCode(),
   fallbackLng: 'en',
   defaultNS,
   // Deterministic CLDR plural rules; the modern scheme (`key_one`/`key_other`).
@@ -59,7 +86,7 @@ void i18n.use(initReactI18next).init({
   },
   // Missing/null values resolve to '' (string) rather than null — keeps t() typed `string`.
   returnNull: false,
-  // Resources are bundled, so initialize synchronously: the first render already has English,
+  // Resources are bundled, so initialize synchronously: the first render already has its language,
   // and the bound `t` works immediately after init without an init callback.
   initAsync: false,
   react: {

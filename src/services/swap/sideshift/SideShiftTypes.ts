@@ -134,6 +134,7 @@ export interface SideShiftFixedOrderResponse {
   rate: string;
   expiresAt: string;
   status: SideShiftOrderStatusValue;
+  refundAddress?: string;
   depositMemo?: string;
   settleMemo?: string;
 }

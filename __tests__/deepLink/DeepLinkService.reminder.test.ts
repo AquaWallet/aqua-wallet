@@ -40,6 +40,7 @@ jest.mock('../../src/services/backup/BackupReminderService', () => ({
   },
 }));
 jest.mock('react-native', () => ({
+  I18nManager: { getConstants: () => ({ localeIdentifier: 'en_US' }) },
   Linking: {
     addEventListener: (_event: string, listener: (event: { url: string }) => void) => {
       mockUrlListener = listener;

@@ -3,15 +3,23 @@ import type { RemoteSetupConfig } from './remoteConfig.types';
 
 const LOG_TAG = 'AnkaraConfigClient';
 
+export interface SetupQuery {
+  build?: string;
+  os?: string;
+  region?: string;
+}
+
 export class AnkaraConfigClient extends AnkaraHttpClient {
   constructor() {
     super(LOG_TAG);
   }
 
-  async getSetup(buildNumber?: string): Promise<RemoteSetupConfig> {
-    return this.request<RemoteSetupConfig>('GET', '/api/v1/config/setup/', {
-      query: buildNumber !== undefined ? { build: buildNumber } : undefined,
-    });
+  /**
+   * Ankara needs the build and OS to hide marketplace tiles from a build under store review.
+   * `region` picks the region whose tiles and flags come back; with none, the base ones do.
+   */
+  async getSetup(query: SetupQuery = {}): Promise<RemoteSetupConfig> {
+    return this.request<RemoteSetupConfig>('GET', '/api/v1/config/setup/', { query: { ...query } });
   }
 }
 

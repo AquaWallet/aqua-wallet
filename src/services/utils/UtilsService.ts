@@ -125,9 +125,9 @@ class UtilsService {
   date = {
     /** Format expiration date timestamp (e.g., "Jan 9, 2025") */
     expirationDate: formatExpirationDate,
-    /** Format transaction date (e.g., "Jan 15, 2024, 3:45") (24-hour format) */
+    /** Format transaction date (e.g., "Jan 15, 2024, 3:45 PM"; "15. Jan. 2024, 15:45" in German) */
     transaction: formatTransactionDate,
-    /** "14:46" today, otherwise the transaction format with its date */
+    /** "2:46 PM" today, otherwise the transaction format with its date */
     timeOrDate: formatTimeOrDate,
     /** Format relative time (e.g., "3m ago", "Yesterday") */
     timeAgo: formatTimeAgo,

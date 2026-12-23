@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Linking, Share } from 'react-native';
 import {
   AquaText,
@@ -13,7 +13,6 @@ import { AquaTopAppBar } from '../../components/AppBar/AquaTopAppBar';
 import { useAquaTheme } from '../../theme/theme';
 import { spacing } from '../../theme/spacing';
 import { useDirectionStyle } from '../../theme/rtl';
-import { useModal, ModalType } from '../../contexts';
 import { useAppNavigation, Routes } from '../../navigation';
 import { useNavBarContentInset } from '../../components/BottomNavBar/BottomNavBar';
 import {
@@ -37,6 +36,7 @@ import {
   AQUA_TERMS_OF_SERVICE_URL,
   AQUA_TWITTER_URL,
   AQUA_WEBSITE_URL,
+  JAN3_WEBSITE_URL,
 } from '../../config/urls';
 import DeviceInfo from 'react-native-device-info';
 import { version } from '../../../package.json';
@@ -68,23 +68,22 @@ export const SettingsTab: React.FC = () => {
   const { isAuthenticated, profile, signOut } = useAccount();
   const showJan3Card = isAuthenticated || jan3CardExpanded;
 
-  const { currentModal, setCurrentModal } = useModal();
-  const isLogoutVisible = currentModal === ModalType.JAN3_LOGOUT_CONFIRM;
+  const [isLogoutVisible, setIsLogoutVisible] = useState(false);
 
   // Build number is immutable for the app's lifetime; compute once on mount.
   const buildNumber = useMemo(() => DeviceInfo.getBuildNumber(), []);
 
   const handleSignOut = useCallback(() => {
-    setCurrentModal(ModalType.JAN3_LOGOUT_CONFIRM);
-  }, [setCurrentModal]);
+    setIsLogoutVisible(true);
+  }, []);
 
   const handleConfirmSignOut = useCallback(() => {
-    setCurrentModal(ModalType.NONE);
+    setIsLogoutVisible(false);
     signOut();
-  }, [setCurrentModal, signOut]);
+  }, [signOut]);
 
   const handleCancelSignOut = () => {
-    setCurrentModal(ModalType.NONE);
+    setIsLogoutVisible(false);
   };
 
   const handleInviteFriends = useCallback(() => {
@@ -332,7 +331,9 @@ export const SettingsTab: React.FC = () => {
 
           <View style={{ height: theme.spacing.s }} />
 
-          <AquaIcon.jan3TextLogo size={77} color={theme.colors.textPrimary} />
+          <TouchableOpacity onPress={() => handleOpenUrl(JAN3_WEBSITE_URL)}>
+            <AquaIcon.jan3TextLogo size={77} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
 
           <View style={{ height: theme.spacing.m3 }} />
 

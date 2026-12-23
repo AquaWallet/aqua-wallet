@@ -2,7 +2,6 @@ import type { LnSwapFeeInfo } from '../../swap/lightning/LnSwapTypes';
 import type { AssetId } from '../../wallet/types';
 
 export const GiftCardPaymentMethodId = {
-  ON_CHAIN: 'onChain',
   LIGHTNING: 'lightning',
 } as const;
 
@@ -12,22 +11,15 @@ export type GiftCardPaymentMethodId =
 interface PaymentTargetBase {
   amount: number;
   /** Milliseconds since the epoch; past it the order can no longer be paid. */
-  expiresAt?: number;
-}
-
-export interface OnChainPaymentTarget extends PaymentTargetBase {
-  method: typeof GiftCardPaymentMethodId.ON_CHAIN;
-  address: string;
+  expiresAt: number;
 }
 
 export interface LightningPaymentTarget extends PaymentTargetBase {
   method: typeof GiftCardPaymentMethodId.LIGHTNING;
   invoice: string;
-  expiresAt: number;
 }
 
-/** What a provider's order asks to be paid: an address or an invoice, never both. */
-export type GiftCardPaymentTarget = OnChainPaymentTarget | LightningPaymentTarget;
+export type GiftCardPaymentTarget = LightningPaymentTarget;
 
 /** One Payment-step tile: a method paired with the asset the user picks for it. */
 export interface GiftCardPaymentOption {
@@ -46,8 +38,6 @@ export interface GiftCardPaymentResult {
 }
 
 export interface GiftCardPayOptions {
-  /** sats/vB chosen in the fee picker; required by methods that broadcast directly. */
-  feeRate?: number;
   /** The swap fees shown on confirm; required by Lightning, whose lockup they bound. */
   approvedLnFees?: LnSwapFeeInfo;
 }

@@ -15,6 +15,7 @@ export const { __mocks: lwkMocks } = lwk as unknown as {
       balanceAsync: jest.Mock;
       buildChipSweepTxAsync: jest.Mock;
       buildTaxiTxAsync: jest.Mock;
+      finalizeAsync: jest.Mock;
       utxosFlatAsync: jest.Mock;
       uniffiDestroy: jest.Mock;
     };

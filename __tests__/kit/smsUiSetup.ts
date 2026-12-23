@@ -27,7 +27,7 @@ jest.mock('../../src/components', () => ({
   ...jest.requireActual('../../src/components/Toast/useCopyToClipboard'),
   ...jest.requireActual('../../src/components/AppBar/AquaTopAppBar'),
   ...jest.requireActual('../../src/components/Modal/AquaModalSheet'),
-  ...jest.requireActual('../../src/components/SegmentedControl/AquaSegmentedControl'),
+  ...jest.requireActual('../../src/components/TabGroup/AquaTabGroup'),
   ...jest.requireActual('../../src/components/SearchField/AquaSearchField'),
   ...jest.requireActual('../../src/components/Controls/Radio'),
   ...jest.requireActual('../../src/components/CountryFlag/AquaCountryFlag'),

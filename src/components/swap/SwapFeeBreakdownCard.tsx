@@ -238,7 +238,21 @@ export const SwapFeeBreakdownCard: React.FC<SwapFeeBreakdownCardProps> = ({
       ];
     }
 
-    return breakdown.components.flatMap(component => {
+    const includedFeeRows: FeeRow[] =
+      breakdown.includedFeePercent === undefined
+        ? []
+        : [
+            {
+              key: 'includedFee',
+              title: t('swapReviewSideShiftServiceFee'),
+              subtitle: t('swapReviewFeeDeductedFromPayout'),
+              amount: t('swapFeeRatePercent', {
+                percent: format.percent(breakdown.includedFeePercent),
+              }),
+            },
+          ];
+
+    const componentRows = breakdown.components.flatMap(component => {
       const row: FeeRow = {
         key: component.kind,
         title: componentTitle(component),
@@ -265,6 +279,7 @@ export const SwapFeeBreakdownCard: React.FC<SwapFeeBreakdownCardProps> = ({
         },
       ];
     });
+    return [...includedFeeRows, ...componentRows];
   }, [pairRows, isReceipt, breakdown, displayUnit, format, t]);
 
   return (

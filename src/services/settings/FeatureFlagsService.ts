@@ -10,7 +10,12 @@
 
 import { databaseService, makeQuerySubscribable, TABLES, type Subscribable } from '../database';
 import { readEavRow, readEavRows, upsertEavRow, deleteEavRow } from './eav';
-import { FEATURE_FLAG_PREFIX as KEY_PREFIX, FeatureFlagKeys, REMOTE_OVERRIDE_PREFIX } from './keys';
+import {
+  FEATURE_FLAG_PREFIX as KEY_PREFIX,
+  FeatureFlagKeys,
+  REMOTE_OVERRIDE_PREFIX,
+  RemoteFlagKeys,
+} from './keys';
 import { logger } from '../../utils/logger';
 import { ObservableManager } from '../../utils/observable';
 import type { Observer } from '../../utils/observable';
@@ -169,7 +174,7 @@ class FeatureFlagsService {
     await this.loadRemoteOverrides();
 
     try {
-      const config = await getAnkaraConfigClient().getSetup(buildNumber);
+      const config = await getAnkaraConfigClient().getSetup({ build: buildNumber });
       this.remoteSetup = config;
       this.stopRetrying();
       logger.info(LOG_TAG, `Remote setup fetched (${config.flags.length} flags)`);
@@ -228,7 +233,7 @@ class FeatureFlagsService {
   }
 
   isLnAddressEnabled(): boolean {
-    return this.isRemoteFlagActive('ln_address');
+    return this.isRemoteFlagActive(RemoteFlagKeys.lnAddress);
   }
 
   /**
@@ -375,11 +380,8 @@ class FeatureFlagsService {
     }
   }
 
-  async getRemoteFlagOverride(name: string): Promise<boolean | null> {
-    if (this.remoteOverrides.has(name)) {
-      return this.remoteOverrides.get(name)!;
-    }
-    return null;
+  getRemoteFlagOverride(name: string): boolean | null {
+    return this.remoteOverrides.get(name) ?? null;
   }
 
   private async loadRemoteOverrides(): Promise<void> {

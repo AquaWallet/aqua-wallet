@@ -95,7 +95,7 @@ export function computeOutflow(params: {
   asset: Asset;
   amount: number;
   feeAmount?: number;
-  feeInAsset?: boolean;
+  isTaxiFee?: boolean;
 }): AssetAmounts {
   const outflow: AssetAmounts = {};
 
@@ -105,7 +105,7 @@ export function computeOutflow(params: {
   };
 
   debit(params.asset.id, params.amount);
-  debit(feeAssetIdFor(params.asset, params.feeInAsset), params.feeAmount);
+  debit(feeAssetIdFor(params.asset, params.isTaxiFee), params.feeAmount);
 
   return outflow;
 }

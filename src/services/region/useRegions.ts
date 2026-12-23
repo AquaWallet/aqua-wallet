@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { regionService } from './RegionService';
 import { Region } from './types';
+import { subscribeAnkaraEnvironment } from '../../config/ankaraConfig';
 import { logger } from '../../utils/logger';
 
 const LOG_TAG = 'useRegions';
@@ -19,16 +20,24 @@ export function useRegions(): UseRegionsResult {
   const [isLoading, setIsLoading] = useState(!initialRegions);
 
   useEffect(() => {
-    if (initialRegions) {
-      return;
-    }
+    let isMounted = true;
+    const load = () => {
+      logger.log(LOG_TAG, 'Loading regions...');
+      regionService.getRegions().then(data => {
+        if (!isMounted) return;
+        setRegions(data);
+        setIsLoading(false);
+        logger.log(LOG_TAG, `Loaded ${data.length} regions`);
+      });
+    };
 
-    logger.log(LOG_TAG, 'Loading regions...');
-    regionService.getRegions().then(data => {
-      setRegions(data);
-      setIsLoading(false);
-      logger.log(LOG_TAG, `Loaded ${data.length} regions`);
-    });
+    if (!initialRegions) load();
+    // The app starts on prod and applies the saved environment after the first request.
+    const unsubscribe = subscribeAnkaraEnvironment(load);
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, []);
 
   const isoCodes = useMemo(() => regions.map(r => r.iso), [regions]);

@@ -125,6 +125,7 @@ export const TOP_UP_WARNING_URL =
   'https://jan3.zendesk.com/hc/en-us/articles/36109018383515-Can-I-withdraw-funds-from-my-Dolphin-Card';
 
 // Jan3
+export const JAN3_WEBSITE_URL = 'https://jan3.com/';
 export const JAN3_TERMS_OF_SERVICE_URL = 'https://jan3.com/terms-of-service/';
 export const JAN3_PRIVACY_POLICY_URL = 'https://jan3.com/privacy-policy/';
 export const JAN3_AQUA_TO_AQUA_TRANSACTIONS_INFO_URL =

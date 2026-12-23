@@ -6,6 +6,7 @@ import { AquaPrimitiveColors, withOpacity } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
 import { MarketplaceTileIcon, MarketplaceTileIconSource } from './MarketplaceTileIcon';
 import { MarketplaceComingSoonChip } from './MarketplaceComingSoonChip';
+import { PopOnTap } from '../Animated/PopOnTap';
 
 export const MARKETPLACE_TILE_HEIGHT = 178;
 const SUBTITLE_LINE_HEIGHT = 15;
@@ -98,13 +99,13 @@ export const MarketplaceTile: React.FC<MarketplaceTileProps> = ({
   // The chip lies over the tile, on the icon row. The empty box stands in for the icon circle,
   // so on a narrow tile the chip moves into the right padding instead of onto the circle.
   return (
-    <View>
+    <PopOnTap disabled={!isEnabled}>
       {tile}
       <View pointerEvents="none" style={styles.chipOverlay}>
         <View style={{ width: iconBoxSize, height: iconBoxSize }} />
         <MarketplaceComingSoonChip onColor={onColor} />
       </View>
-    </View>
+    </PopOnTap>
   );
 };
 

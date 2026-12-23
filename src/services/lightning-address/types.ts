@@ -43,7 +43,9 @@ export interface LnPaymentRequest {
   productType: string;
   assetTicker: PaymentAssetTicker;
   amountFormatted: string;
-  amount: number;
+  /** Decimal string ("0.00003000"); pay `amountBaseUnits`. */
+  amount: string;
+  amountBaseUnits: number;
   address: string;
   expiresAt: string;
 }

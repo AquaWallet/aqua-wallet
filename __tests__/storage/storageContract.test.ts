@@ -32,7 +32,6 @@ describe('secure storage contract', () => {
         salt: 'salt',
         biometricEnabled: 'biometric_enabled',
         jan3AuthToken: 'jan3_auth_token_abcd1234',
-        giftCardTbcTokens: 'giftcard_tbc_tokens_abcd1234',
       },
       lnSwapSecretPrefixes: {
         submarineKeypair: 'boltzNormalPrivateKey_',

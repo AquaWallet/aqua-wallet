@@ -11,12 +11,12 @@ const EXPECTED = {
   ankaraBaseUrl: AQUA_ANKARA_PROD_API_URL,
   currency: CurrencyCode.USD,
   ...getCurrencyFormat(CurrencyCode.USD),
-  title: en.bitcoinPrice,
 };
 
-/** Only Android draws the Lock Screen's update line; the widget fills `{time}` in natively. */
+/** Only Android draws the title and the update line; it fills `{time}` in natively. */
 const EXPECTED_ANDROID = {
   ...EXPECTED,
+  title: en.bitcoinPrice,
   updated: en.priceWidgetUpdated.replace('{{time}}', '{time}'),
 };
 

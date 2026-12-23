@@ -11,6 +11,7 @@ import { useAquaTheme } from '../../theme/theme';
 import { AquaIcon } from '../Icon';
 import { useTranslation } from '../../services';
 import { MAX_FONT_SIZE_MULTIPLIER } from '../../utils/fontScale';
+import { useDebouncedTimer } from '../../hooks/useDebouncedTimer';
 
 const BORDER_RADIUS = 8;
 const FOCUS_RING_OFFSET = 2;
@@ -48,7 +49,7 @@ export const AquaSearchField: React.FC<AquaSearchFieldProps> = ({
   const [value, setValue] = useState(initialValue);
   const [isFocused, setIsFocused] = useState(false);
   const inputRef = useRef<TextInputInstance>(null);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimer = useDebouncedTimer();
 
   useEffect(() => {
     if (forceFocus && inputRef.current) {
@@ -56,30 +57,14 @@ export const AquaSearchField: React.FC<AquaSearchFieldProps> = ({
     }
   }, [forceFocus]);
 
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, []);
-
   const handleChangeText = (text: string) => {
     setValue(text);
 
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
-      onChanged?.(text);
-    }, debounceTime);
+    debounceTimer.schedule(() => onChanged?.(text), debounceTime);
   };
 
   const handleSubmit = () => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
+    debounceTimer.cancel();
     onSubmitted?.(value);
   };
 

@@ -307,7 +307,6 @@ export function useGiftCardPurchase(
   const fee = useGiftCardPaymentFee({
     methodId: paymentOption?.methodId ?? null,
     payment: order?.payment ?? null,
-    assetId: paymentAsset?.id ?? null,
   });
 
   const confirmPay = useCallback(async (): Promise<GiftCardPaymentResult | null> => {
@@ -332,8 +331,6 @@ export function useGiftCardPurchase(
         order.payment,
         paymentAsset.id,
         {
-          feeRate:
-            fee.kind === 'onChain' ? fee.sendFee.selectedFee?.feeRate ?? undefined : undefined,
           approvedLnFees: fee.kind === 'lightning' ? fee.approvedFees ?? undefined : undefined,
         },
       );

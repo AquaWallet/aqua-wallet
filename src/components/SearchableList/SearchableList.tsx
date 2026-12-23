@@ -25,6 +25,7 @@ interface SearchableListProps<T extends SearchableItem> {
   isLoading?: boolean;
   selectedId?: string;
   listStyle?: StyleProp<ViewStyle>;
+  listContentStyle?: StyleProp<ViewStyle>;
   surface?: 'container' | 'items';
 }
 
@@ -38,6 +39,7 @@ export function SearchableList<T extends SearchableItem>({
   isLoading = false,
   selectedId,
   listStyle,
+  listContentStyle,
   surface = 'container',
 }: SearchableListProps<T>): React.ReactElement {
   const { theme } = useAquaTheme();
@@ -74,6 +76,7 @@ export function SearchableList<T extends SearchableItem>({
         ) : (
           <FlatList
             data={filtered}
+            contentContainerStyle={listContentStyle}
             keyExtractor={keyExtractor}
             extraData={selectedId}
             keyboardShouldPersistTaps="handled"

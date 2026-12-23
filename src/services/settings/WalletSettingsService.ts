@@ -13,6 +13,7 @@ import {
   isValidExchangeRateSource,
   type WalletSettings as WalletSettingsType,
 } from './types';
+import { currentRegionCode } from '../region/types';
 import { logger } from '../../utils/logger';
 import { ObservableManager, type IObservable, type Observer } from '../../utils/observable';
 
@@ -46,7 +47,7 @@ const WALLET_SETTING_APPLIERS: Partial<Record<WalletSettingKey, WalletSettingApp
     else logger.warn(LOG_TAG, `Invalid blockExplorer: ${raw}, using default`);
   },
   [WalletSettingKeys.region]: (raw, s) => {
-    s.region = raw;
+    s.region = currentRegionCode(raw);
   },
   [WalletSettingKeys.referenceCurrency]: (raw, s) => {
     if (isValidCurrencyCode(raw)) s.referenceCurrency = raw;

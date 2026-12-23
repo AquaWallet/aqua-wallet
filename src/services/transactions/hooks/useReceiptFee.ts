@@ -17,14 +17,14 @@ export function useReceiptFee(inputUnit?: DisplayUnit, inputCurrency?: CurrencyC
     (
       feeAmount: number,
       txAsset: Asset,
-      feeInAsset: boolean,
+      isTaxiFee: boolean,
       snapshot: FiatRateSnapshot | undefined,
       { approx }: { approx: boolean },
     ) =>
       formatTransactionFee(
         feeAmount,
         txAsset,
-        feeInAsset,
+        isTaxiFee,
         inputUnit ?? displayUnit,
         inputCurrency ?? currency,
         { kind: 'snapshot', snapshot, approx },

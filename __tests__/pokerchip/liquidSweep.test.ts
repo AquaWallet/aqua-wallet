@@ -1,10 +1,8 @@
+import { EsploraUnavailableError } from '../../src/services/esplora/esploraErrors';
 import { lwkService } from '../../src/services/lwk/LwkService';
 import { buildLiquidSweep } from '../../src/services/pokerchip/liquidSweep';
 import type { ChipUtxo } from '../../src/services/pokerchip/ChipService';
-import {
-  ChipExplorerUnavailableError,
-  ChipUnsupportedScriptTypeError,
-} from '../../src/services/pokerchip/chipErrors';
+import { ChipUnsupportedScriptTypeError } from '../../src/services/pokerchip/chipErrors';
 import { expectNoSecretsLogged, secretEncodings } from '../kit/helpers';
 import { installFetchStub } from '../kit/fakes/fetchStub';
 import {
@@ -96,7 +94,7 @@ describe('buildLiquidSweep', () => {
 
     await expect(
       buildLiquidSweep({ key, utxos: UTXOS, destination: DESTINATION, walletId: WALLET_ID }),
-    ).rejects.toBeInstanceOf(ChipExplorerUnavailableError);
+    ).rejects.toBeInstanceOf(EsploraUnavailableError);
 
     expect(mocks.wollet.buildChipSweepTxAsync).not.toHaveBeenCalled();
     expect(key).toEqual(dummyChipKey());

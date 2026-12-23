@@ -9,7 +9,7 @@ import {
   AquaContextualGlassIcon,
   AquaAssetIcon,
 } from '../../components/Icon';
-import { useNavigationBarColor } from '../../hooks';
+import { useNavigationBarIconStyle } from '../../hooks';
 import { useTranslation, type Asset } from '../../services';
 import { AquaPrimitiveColors, withOpacity } from '../../theme/colors';
 import { coverY, getSuccessAnimation } from './successAnimation';
@@ -78,7 +78,7 @@ export const TxSuccessLayout: React.FC<TxSuccessLayoutProps> = ({
     }).start();
   }, [uiOpacity]);
 
-  useNavigationBarColor(AquaPrimitiveColors.aquaBlue300, 'dark');
+  useNavigationBarIconStyle('dark');
 
   const renderCopy = () => (
     <>

@@ -8,6 +8,7 @@
 import {
   buildCrossChainSendFees,
   buildSwapFeeBreakdown,
+  crossChainSendFeesFromOrder,
   swapFeeBreakdownFromOrder,
 } from '../../src/services/swap/swapFeeBreakdown';
 import type { SwapFeeComponent } from '../../src/services/swap/swapFeeBreakdown';
@@ -517,6 +518,29 @@ describe('buildSwapFeeBreakdown', () => {
     expect(total).toBe(34);
     expect(incomplete).toBe(false);
   });
+
+  it.each([
+    ['BTC -> L-USDt adds its BTC deposit fee to what leaves', BTC, USDT, BTC, 20150],
+    ['L-USDt -> BTC pays its deposit in L-BTC, not out of the USDt', USDT, BTC, LBTC, 20000],
+  ])('%s', (_, sendAsset, receiveAsset, feeAsset, outflow) => {
+    const fees = buildSwapFeeBreakdown(
+      quote({
+        type: SwapType.CROSS_CHAIN_SWAP,
+        sendAsset,
+        receiveAsset,
+        networkFee: 0,
+        serviceFee: 0,
+        includedFeePercent: 0.9,
+        depositTxFee: { amount: 150, feeRate: 2 },
+      }),
+    );
+
+    expect(fees.components).toEqual([
+      expect.objectContaining({ kind: 'depositNetwork', amount: 150, asset: feeAsset }),
+    ]);
+    expect(fees.outflow).toBe(outflow);
+    expect(fees.includedFeePercent).toBe(0.9);
+  });
 });
 
 describe('buildCrossChainSendFees', () => {
@@ -559,5 +583,34 @@ describe('buildCrossChainSendFees', () => {
 
     expect(fees.rows).toEqual(rows);
     expect(fees.total).toBe(fees.rows.reduce((sum, row) => sum + row.amount, 0));
+  });
+});
+
+describe('crossChainSendFeesFromOrder', () => {
+  const sendOrder = (over: Partial<DbSwapOrder> = {}): DbSwapOrder =>
+    new DbSwapOrder({
+      swapType: SwapType.CROSS_CHAIN_SWAP,
+      fromAsset: AssetId.USDT_LIQUID,
+      toAsset: AssetId.USDT_TRX,
+      depositAmount: '5687000000',
+      settleAmount: '5500000000',
+      settleNetworkFee: '150000000',
+      ...over,
+    });
+
+  it('splits deposit − settle into the provider cut and its destination network fee', () => {
+    expect(crossChainSendFeesFromOrder(sendOrder())).toEqual({
+      serviceFee: 187000000,
+      networkFee: 150000000,
+      feePercent: 0,
+    });
+  });
+
+  it('skips the BTC pair, where deposit − settle is a conversion, not a fee', () => {
+    expect(crossChainSendFeesFromOrder(sendOrder({ toAsset: AssetId.BTC }))).toBeNull();
+  });
+
+  it('returns null without a settle amount, so the screen keeps the network-fee card', () => {
+    expect(crossChainSendFeesFromOrder(sendOrder({ settleAmount: undefined }))).toBeNull();
   });
 });

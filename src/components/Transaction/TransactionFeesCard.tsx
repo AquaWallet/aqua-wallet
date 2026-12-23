@@ -9,12 +9,14 @@ interface TransactionFeesCardProps {
   feeFiat?: string;
   feeCrypto?: string;
   networkFeeAsset?: Asset;
+  isTaxiFee?: boolean;
 }
 
 export const TransactionFeesCard: React.FC<TransactionFeesCardProps> = ({
   feeFiat,
   feeCrypto,
   networkFeeAsset,
+  isTaxiFee,
 }) => {
   const { theme } = useAquaTheme();
   const { t } = useTranslation();
@@ -32,7 +34,9 @@ export const TransactionFeesCard: React.FC<TransactionFeesCardProps> = ({
       {networkRowAsset && (
         <AquaListItem
           title={
-            networkRowAsset.isLiquidNetwork()
+            isTaxiFee
+              ? t('sideSwapFee')
+              : networkRowAsset.isLiquidNetwork()
               ? t('liquidNetworkFee')
               : t('swapReviewBitcoinNetworkFee')
           }

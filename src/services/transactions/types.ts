@@ -134,6 +134,7 @@ export interface Transaction {
   feeAmount?: number;
   feeFormatted?: string; // Pre-formatted fee with ticker (e.g., "0.00001234 BTC")
   feeAmountFiat?: string;
+  isTaxiFee?: boolean;
   canRbf?: boolean;
   blindingUrl?: string; // For Liquid transactions - URL to view unblinded tx
 

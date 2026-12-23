@@ -68,13 +68,17 @@ describe('useCrossChainSend deposit guard', () => {
     mockExecuteSwap.mockResolvedValue({ id: 'order-1', depositAddress: 'lq1deposit' });
   });
 
+  it('reports insufficient funds and creates no order when the deposit exceeds the spendable balance', async () => {
+    getBalanceMock.mockReturnValue({ spendable: DEPOSIT_AMOUNT - 1 });
+    mockGetQuote.mockResolvedValue(quote({ minAmount: USDT, maxAmount: 1_000 * USDT }));
+
+    const { result } = await renderSend();
+
+    await waitFor(() => expect(result.current.state).toBe('insufficientFunds'));
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
   it.each([
-    [
-      'the deposit exceeds the spendable balance',
-      DEPOSIT_AMOUNT - 1,
-      { minAmount: USDT, maxAmount: 1_000 * USDT },
-      SwapProviderErrorCode.SWAP_INSUFFICIENT_FUNDS,
-    ],
     [
       'the deposit is below the provider minimum',
       1_000 * USDT,

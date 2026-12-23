@@ -7,7 +7,7 @@ import {
   AQUA_TOP_APP_BAR_CONTENT_TOP,
   AquaChip,
   AquaQrCard,
-  AquaSegmentedControl,
+  AquaTabGroup,
   AquaSkeleton,
   AquaText,
   AquaTopAppBar,
@@ -135,11 +135,7 @@ export const WatchOnlyExportScreen: React.FC = () => {
       />
 
       <View style={styles.tabsContainer}>
-        <AquaSegmentedControl
-          options={tabOptions}
-          selected={activeTab}
-          onChange={handleTabChange}
-        />
+        <AquaTabGroup options={tabOptions} selected={activeTab} onChange={handleTabChange} />
       </View>
 
       <ScrollView

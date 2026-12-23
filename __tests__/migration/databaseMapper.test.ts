@@ -559,6 +559,59 @@ describe('mapDatabaseExport', () => {
       expect(plan.counts.ordersSkipped).toBe(6);
     });
 
+    describe('a receive the provider settled with no claim on record', () => {
+      const settledReceive = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+        lightningRow({
+          boltzId: 'rev',
+          kind: 'reverse',
+          lastKnownStatus: 'invoiceSettled',
+          onchainSubmarineTxId: null,
+          ...over,
+        });
+      const orderOf = (row: Record<string, unknown>, withSecrets: boolean) => {
+        const plan = mapDatabaseExport(
+          exportOf({ boltzSwaps: [row] }),
+          context({ boltzIdsWithSecrets: new Set(withSecrets ? ['rev'] : []) }),
+        );
+        return { plan, order: plan.swapOrders.find(order => order.orderId === 'rev') };
+      };
+
+      it('imports as claiming, so the chain decides and the claim can be sent', () => {
+        const { order } = orderOf(settledReceive(), true);
+
+        expect(order).toMatchObject({ status: SwapOrderStatus.CLAIMING, claimTxHash: undefined });
+        expect(order?.expiresAt).toBeUndefined();
+      });
+
+      it('counts among the swaps whose secrets the import looks for', () => {
+        expect(lightningSwapsNeedingSecrets(exportOf({ boltzSwaps: [settledReceive()] }))).toEqual([
+          { boltzId: 'rev', kind: LnSwapKind.REVERSE },
+        ]);
+      });
+
+      it('imports without its secrets and says so', () => {
+        const { plan, order } = orderOf(settledReceive(), false);
+
+        expect(order?.status).toBe(SwapOrderStatus.CLAIMING);
+        expect(plan.warnings).toContain('claimWithoutSecrets:rev');
+      });
+
+      it('stays completed when Flutter recorded the claim', () => {
+        const { order } = orderOf(settledReceive({ claimTxId: hash(11) }), false);
+
+        expect(order).toMatchObject({ status: SwapOrderStatus.COMPLETED, claimTxHash: hash(11) });
+      });
+
+      it('leaves a settled send completed', () => {
+        const plan = mapDatabaseExport(
+          exportOf({ boltzSwaps: [lightningRow({ lastKnownStatus: 'invoiceSettled' })] }),
+          context(),
+        );
+
+        expect(plan.swapOrders[0]?.status).toBe(SwapOrderStatus.COMPLETED);
+      });
+    });
+
     it('lists the unsettled v2 swaps whose import waits on their secrets', () => {
       expect(
         lightningSwapsNeedingSecrets(

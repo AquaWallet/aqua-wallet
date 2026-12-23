@@ -19,6 +19,8 @@ import {
   useAuthGuard,
   useErrorMessage,
   FeatureFlagKeys,
+  RemoteFlagKeys,
+  type RemoteFlagKey,
   useFeatureFlags,
   useWalletSettings,
   WalletSettingKeys,
@@ -53,8 +55,7 @@ export const ExperimentalFeaturesScreen: React.FC = () => {
     flags,
     setFlag,
     remoteSetupReady,
-    remoteBackendFlags,
-    lnAddressOverride,
+    remoteFlags,
     setRemoteFlagOverride,
     ankaraEnvironment,
     setAnkaraEnvironment,
@@ -99,6 +100,10 @@ export const ExperimentalFeaturesScreen: React.FC = () => {
       title: t('experimentalSkipCooperativeRefund'),
     },
     { key: FeatureFlagKeys.bitcoinChipSweepEnabled, title: t('experimentalBitcoinChipSweep') },
+    {
+      key: FeatureFlagKeys.backupReminderCountdown,
+      title: t('experimentalBackupReminderCountdown'),
+    },
   ];
 
   const ANKARA_ENV_OPTIONS: { value: AnkaraEnvironment; label: string }[] = [
@@ -107,8 +112,9 @@ export const ExperimentalFeaturesScreen: React.FC = () => {
     { value: AnkaraEnvironment.LOCAL, label: t('experimentalAnkaraEnvironmentLocal') },
   ].filter(option => isAnkaraEnvironmentAllowed(option.value));
 
-  const REMOTE_FLAG_OVERRIDES: FeatureFlagDef[] = [
-    { key: 'ln_address', title: t('experimentalForceLnAddress') },
+  const REMOTE_FLAG_OVERRIDES: { key: RemoteFlagKey; title: string }[] = [
+    { key: RemoteFlagKeys.lnAddress, title: t('experimentalForceLnAddress') },
+    { key: RemoteFlagKeys.sideShiftBtcLusdt, title: t('experimentalSideShiftSwap') },
   ];
 
   const handleClearRegion = useCallback(async () => {
@@ -284,13 +290,13 @@ export const ExperimentalFeaturesScreen: React.FC = () => {
                 iconTrailing={
                   <View style={styles.remoteTrailing}>
                     {remoteSetupReady &&
-                      (remoteBackendFlags[flag.key] ? (
+                      (remoteFlags[flag.key].backend ? (
                         <AquaChip.success label={t('experimentalActive')} compact />
                       ) : (
                         <AquaChip.error label={t('experimentalInactive')} compact />
                       ))}
                     <AquaToggle
-                      value={flag.key === 'ln_address' ? lnAddressOverride === true : false}
+                      value={remoteFlags[flag.key].override === true}
                       onValueChange={value =>
                         void setRemoteFlagOverride(flag.key, value ? true : null)
                       }

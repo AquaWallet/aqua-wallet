@@ -5,6 +5,7 @@ import {
   formatExpirationDate,
   formatCountdown,
   formatTransactionDate,
+  formatTimeOrDate,
   formatMonthShort,
 } from '../../src/services/utils/date/date';
 import {
@@ -15,7 +16,7 @@ import {
 const TS = Date.UTC(2026, 9, 15, 12, 0, 0);
 const DAY = 24 * 60 * 60 * 1000;
 
-afterEach(async () => {
+beforeEach(async () => {
   await i18n.changeLanguage('en');
 });
 
@@ -42,20 +43,31 @@ it('names months in the app language, not en-US', async () => {
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
-      hour12: false,
     }),
   );
 });
 
-// 24-hour time is a product requirement in every language, midnight included.
-it.each(Object.keys(resources))('keeps times on a 24-hour clock in %s', async code => {
-  await i18n.changeLanguage(code);
-  const midnight = new Date(2026, 9, 15, 0, 5).getTime();
+const AM_PM = /\b[AaPp]\.?\s?[Mm]\.?(?![a-z])/;
+const afternoon = new Date(2026, 9, 15, 15, 45).getTime();
+const midnight = new Date(2026, 9, 15, 0, 5).getTime();
+const noon = new Date(2026, 9, 15, 12, 5).getTime();
 
-  expect(formatCrosshairLabel(midnight, DAY)).toMatch(/ 00:05$/);
-  const afternoon = formatTransactionDate(new Date(2026, 9, 15, 15, 45).getTime());
-  expect(afternoon).toMatch(/15[:.]45/);
-  expect(afternoon).not.toMatch(/\b[AaPp]\.?\s?[Mm]\.?\b/);
+it('writes English times on a 12-hour clock with AM/PM', () => {
+  expect(formatTransactionDate(afternoon)).toBe('Oct 15, 2026, 3:45 PM');
+  expect(formatTimeOrDate(Date.now())).toMatch(AM_PM);
+  expect(formatCrosshairLabel(midnight, DAY)).toMatch(/ 12:05\sAM$/);
+  expect(formatCrosshairLabel(noon, DAY)).toMatch(/ 12:05\sPM$/);
+});
+
+it('keeps the 24-hour clock of a language that uses it', async () => {
+  await i18n.changeLanguage('de');
+  expect(formatTransactionDate(afternoon)).toMatch(/ 15:45$/);
+  expect(formatCrosshairLabel(midnight, DAY)).toMatch(/ 0?0:05$/);
+});
+
+it.each(Object.keys(resources))('never writes midnight as hour 24 or 0 AM in %s', async code => {
+  await i18n.changeLanguage(code);
+  expect(formatCrosshairLabel(midnight, DAY)).toMatch(/ (0?0:05|12:05\s\D+)$/);
 });
 
 it('writes Serbian dates in Latin script, like the Serbian copy', async () => {

@@ -65,6 +65,7 @@ export const FULL_SWAP_ORDER: SwapOrder = Object.freeze(
     payoutTxHash: 'payout-tx-hash',
     claimTxHash: 'claim-tx-hash',
     refundTxHash: 'refund-tx-hash',
+    claimTxHex: 'claim-tx-hex',
     refundTxHex: 'refund-tx-hex',
     exchangeRate: '0.9975',
     fiatRateAtExecution: '97000.12',
@@ -98,7 +99,7 @@ export const FULL_TX_METADATA: TransactionMetadata = Object.freeze(
 export const FULL_SAVED_GIFT_CARD: SavedGiftCard = Object.freeze(
   new SavedGiftCard({
     walletId: FULL_SWAP_ORDER.walletId,
-    provider: 'tbc',
+    provider: 'usebitcoin',
     cardId: 'card-id',
     createdAt: new Date(1_760_000_000_000),
     updatedAt: new Date(1_760_000_060_000),

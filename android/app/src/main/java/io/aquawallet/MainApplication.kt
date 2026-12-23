@@ -14,6 +14,7 @@ import io.aquawallet.securescreen.AquaSecureScreenPackage
 import io.aquawallet.clock.AquaClockPackage
 import io.aquawallet.qrimage.AquaQrImagePackage
 import io.aquawallet.widget.AquaWidgetBridgePackage
+import io.aquawallet.backdropblur.AquaBackdropBlurPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -32,6 +33,7 @@ class MainApplication : Application(), ReactApplication {
           add(AquaClockPackage())
           add(AquaQrImagePackage())
           add(AquaWidgetBridgePackage())
+          add(AquaBackdropBlurPackage())
         },
     )
   }

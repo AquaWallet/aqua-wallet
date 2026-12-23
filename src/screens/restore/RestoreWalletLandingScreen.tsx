@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AquaText, AquaButton, AquaIcon, AquaTopAppBar, AquaRingedIcon } from '../../components';
 
 import { useAppNavigation, Routes } from '../../navigation';
-import { useNavigationBarColor } from '../../hooks';
+import { useNavigationBarIconStyle } from '../../hooks';
 import type { RootStackParamList } from '../../navigation/types';
 import { useAquaTheme } from '../../theme/theme';
 import { spacing } from '../../theme/spacing';
@@ -22,7 +22,7 @@ export const RestoreWalletLandingScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, typeof Routes.WALLET_RESTORE>>();
   const { returnTo, returnParams } = route.params ?? {};
 
-  useNavigationBarColor(theme.colors.surfaceBackground, theme.type === 'light' ? 'dark' : 'light');
+  useNavigationBarIconStyle(theme.type === 'light' ? 'dark' : 'light');
 
   const handleBack = useCallback(() => navigation.goBack(), [navigation]);
   const handleStart = useCallback(

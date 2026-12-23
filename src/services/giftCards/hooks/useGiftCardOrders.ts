@@ -1,11 +1,4 @@
-/**
- * A provider with server-side orders is fetched live; its first fetch provisions a provider
- * session (TBC's anonymous sign-up), so callers gate `enabled` on the user opening the list.
- * Orders kept on the device are followed from the table while a background sync updates them.
- */
-
 import { useCallback, useEffect, useState } from 'react';
-import { useRetryableLoad } from '../../../hooks/useRetryableLoad';
 import { useAppNavigation } from '../../../navigation';
 import { logger } from '../../../utils/logger';
 import { useApp } from '../../useApp';
@@ -32,12 +25,6 @@ export function useGiftCardOrders(
   const isActive = enabled && !!walletId;
   const deviceOrders = giftCardService.deviceOrders(provider);
 
-  const remote = useRetryableLoad(
-    () => giftCardService.listOrders(provider, walletId),
-    [provider, walletId],
-    { empty: [], enabled: isActive && !deviceOrders, logTag: LOG_TAG },
-  );
-
   const [stored, setStored] = useState<GiftCardOrderSummary[] | null>(null);
 
   const syncStored = useCallback(() => {
@@ -59,7 +46,7 @@ export function useGiftCardOrders(
     return () => subscription.unsubscribe();
   }, [isActive, deviceOrders, walletId, provider, syncStored]);
 
-  const retry = deviceOrders ? syncStored : remote.retry;
+  const retry = syncStored;
 
   // Refresh on coming back to the screen (e.g. after deleting a card in its details), but not on
   // the first focus: the load above already covers it.
@@ -80,7 +67,5 @@ export function useGiftCardOrders(
     };
   }, [navigation, retry, isActive]);
 
-  return deviceOrders
-    ? { orders: stored ?? [], isLoading: stored === null, error: null, retry }
-    : { orders: remote.data, isLoading: remote.isLoading, error: remote.error, retry };
+  return { orders: stored ?? [], isLoading: stored === null, error: null, retry };
 }

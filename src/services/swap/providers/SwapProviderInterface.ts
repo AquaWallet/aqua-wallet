@@ -6,9 +6,10 @@ import type {
   ServiceType,
   OrderType,
 } from '../types';
-import { SwapOrderStatus, ServiceFeeType } from '../types';
+import { SwapOrderStatus, ServiceFeeType, SwapFlowState } from '../types';
 import { swapOrderStorage } from '../SwapOrderStorage';
 import { appService } from '../../appService';
+import type { LocalizableError } from '../../errors/LocalizableError';
 import { logger } from '../../../utils/logger';
 
 /**
@@ -21,8 +22,8 @@ export type ProviderAvailability = 'allowed' | 'blocked' | 'unknown';
  * Common contract implemented by all swap providers (SideSwap, Boltz, SideShift, Changelly).
  * The optional members are provider-specific:
  *
- * - Only SideSwap implements `createOrder` (starting the swap/peg before `executeSwap` does
- *   coin selection and signing)
+ * - SideSwap and SideShift implement `createOrder` (starting the swap, peg or shift before
+ *   `executeSwap` does coin selection and signing)
  * - SideSwap and Boltz both implement `connect`/`disconnect` (each for its own WebSocket —
  *   swap/peg-status updates for SideSwap, submarine-swap status for Boltz)
  * - Only SideShift/Changelly set `needsAmountForReceive`
@@ -37,7 +38,7 @@ export interface SwapProviderInterface {
    * Create an order from a quote (optional). If implemented, SwapService calls this during
    * order creation, before `executeSwap`; providers that don't need this step omit it.
    */
-  createOrder?(quote: SwapQuote): Promise<SwapOrder>;
+  createOrder?(quote: SwapQuote): Promise<SwapOrder | undefined>;
 
   executeSwap(order: SwapOrder): Promise<SwapOrder>;
 
@@ -91,6 +92,36 @@ export abstract class BaseSwapProvider implements SwapProviderInterface {
     return `order_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   }
 
+  /**
+   * Build the FAILED SwapOrder for a swap/peg that threw: classify into a localized
+   * `error`, keep the raw `errorMessage`, and mark the DB order FAILED once it was persisted.
+   */
+  protected async buildFailedSwapOrder(
+    order: SwapOrder,
+    error: unknown,
+    classify: (error: unknown) => LocalizableError,
+    persistedOrderId?: string,
+  ): Promise<SwapOrder> {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error(this.name, `${order.quote.type} execution failed:`, errorMessage);
+
+    if (persistedOrderId) {
+      await swapOrderStorage
+        .updateStatus(persistedOrderId, SwapOrderStatus.FAILED)
+        .catch(e =>
+          logger.error(this.name, `Failed to mark order ${persistedOrderId} as FAILED:`, e),
+        );
+    }
+
+    return {
+      ...order,
+      status: SwapFlowState.FAILED,
+      errorMessage,
+      error: classify(error),
+      updatedAt: Date.now(),
+    };
+  }
+
   protected async persistCrossChainOrder(params: {
     order: SwapOrder;
     serviceOrderId: string;
@@ -116,6 +147,8 @@ export abstract class BaseSwapProvider implements SwapProviderInterface {
         settleAddress: params.order.settleAddress ?? '',
         depositAmount: String(params.order.quote.sendAmount),
         settleAmount: String(params.order.quote.receiveAmount),
+        settleNetworkFee:
+          params.order.quote.networkFee > 0 ? String(params.order.quote.networkFee) : undefined,
         serviceFeeType: ServiceFeeType.PERCENTAGE,
         serviceFeeValue: String(params.feePercent),
         status: SwapOrderStatus.WAITING,

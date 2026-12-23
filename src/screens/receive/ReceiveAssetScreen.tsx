@@ -8,6 +8,7 @@ import { AquaTopAppBar } from '../../components/AppBar/AquaTopAppBar';
 import { ReceiveQRCard, ReceiveQRCardRef } from '../../components/receive/ReceiveQRCard';
 import { ReceiveActionList } from '../../components/receive/ReceiveActionList';
 import { ReceiveBottomNav } from '../../components/receive/ReceiveBottomNav';
+import { ReceiveAddressErrorState } from '../../components/receive/ReceiveErrorState';
 import { EmptyListState } from '../../components/EmptyListState/EmptyListState';
 import { AquaButton } from '../../components/Button/AquaButton';
 import { AquaIcon } from '../../components/Icon';
@@ -55,6 +56,7 @@ export const ReceiveAssetScreen: React.FC = () => {
   const lnAddress = useLightningAddress();
 
   const [address, setAddress] = useState<string>('');
+  const [addressFailed, setAddressFailed] = useState(false);
   const [amount, setAmount] = useState<number | undefined>(paramAmount);
   const [inputUnit, setInputUnit] = useState<DisplayUnit>(paramInputUnit ?? settingsDisplayUnit);
   const [inputCurrency, setInputCurrency] = useState(paramInputCurrency ?? settingsCurrency);
@@ -119,6 +121,7 @@ export const ReceiveAssetScreen: React.FC = () => {
   const generateAddress = useCallback(async () => {
     logger.log(LOG_TAG, 'Generating new address...');
     setIsLoading(true);
+    setAddressFailed(false);
 
     try {
       const result = await getReceiveAddress(assetId);
@@ -127,9 +130,11 @@ export const ReceiveAssetScreen: React.FC = () => {
         setAddress(result.address);
       } else {
         logger.error(LOG_TAG, 'Failed to get address - no result');
+        setAddressFailed(true);
       }
     } catch (error) {
       logger.error(LOG_TAG, 'Failed to generate address:', error);
+      setAddressFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -288,6 +293,10 @@ export const ReceiveAssetScreen: React.FC = () => {
     crossChainSelection.status === 'error' ||
     crossChainOffline;
 
+  // A failed "new address" keeps the previous one on screen. The flag survives a switch to a
+  // network that loads no address, since the network picker reuses this screen.
+  const showAddressError = !isAltUsdt && !isLightning && addressFailed && !address;
+
   if (isAltUsdt && crossChainBlocked) {
     return (
       <SafeAreaView
@@ -340,7 +349,7 @@ export const ReceiveAssetScreen: React.FC = () => {
         </View>
       )}
 
-      <View style={styles.body}>
+      <View style={[styles.body, showAddressError && styles.bodyFlushBottom]}>
         {isAltUsdt ? (
           <ReceiveCrossChainContent
             asset={asset}
@@ -348,6 +357,11 @@ export const ReceiveAssetScreen: React.FC = () => {
             onSelectNetwork={handleSelectNetwork}
             selection={crossChainSelection}
             onErrorStateChange={setCrossChainHasError}
+          />
+        ) : showAddressError ? (
+          <ReceiveAddressErrorState
+            onRetry={generateAddress}
+            onCancel={() => navigation.popToTop()}
           />
         ) : (
           <>

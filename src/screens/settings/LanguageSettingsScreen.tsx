@@ -30,6 +30,7 @@ export const LanguageSettingsScreen: React.FC = () => {
   const handleSelectLanguage = async (language: Language) => {
     await applyLanguage(language.code);
     await setValue(AppSettingKeys.language, language.code);
+    navigation.goBack();
   };
 
   const renderLanguageItem = ({ item, index }: { item: Language; index: number }) => (

@@ -101,6 +101,29 @@ describe('LwkService queue', () => {
 
     await expect(lwkService.syncWallet()).rejects.toThrow('LWK not logged in');
   });
+
+  it('finalizes a PSET while a scan is still in flight', async () => {
+    const scan = deferred<undefined>();
+    mocks.electrum.fullScanAsync.mockReturnValueOnce(scan.promise);
+    const sync = lwkService.syncWallet();
+    await tick();
+
+    const duringScan = await Promise.race([
+      lwkService.finalizePset('cHNldA=='),
+      tick().then(() => 'still waiting for the scan'),
+    ]);
+    scan.resolve(undefined);
+    await sync;
+
+    expect(duringScan).toBe('pset(finalized)');
+  });
+
+  it('refuses to finalize once logged out', async () => {
+    await lwkService.logout();
+
+    await expect(lwkService.finalizePset('cHNldA==')).rejects.toThrow('LWK not logged in');
+    expect(mocks.wollet.finalizeAsync).not.toHaveBeenCalled();
+  });
 });
 
 describe('LwkService Electrum connection', () => {

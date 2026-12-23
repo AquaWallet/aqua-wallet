@@ -40,7 +40,9 @@ jest.mock('../../src/services/swap/lightning/LnSwapKeyStorage', () => ({
 }));
 jest.mock('../../src/services/swap/lightning/magicRouting', () => ({}));
 jest.mock('../../src/services/swap/lightning/lnSwapLockupSpend', () => ({
+  broadcastLnSwapTx: jest.fn(),
   findLnSwapLockupSpend: jest.fn(),
+  hasLnSwapLockupHistory: jest.fn(),
 }));
 jest.mock('../../src/services/swap/lightning/NativeBoltzUniffi', () => ({
   __esModule: true,
@@ -117,7 +119,15 @@ import { lbtcAsset, lightningAsset } from '../utils/mocks.helper';
 import { LightningSwapProvider } from '../../src/services/swap/providers/LightningSwapProvider';
 import { lnSwapNativeService } from '../../src/services/swap/lightning/LnSwapNativeService';
 import { lnSwapKeyStorage } from '../../src/services/swap/lightning/LnSwapKeyStorage';
-import { findLnSwapLockupSpend } from '../../src/services/swap/lightning/lnSwapLockupSpend';
+import {
+  broadcastLnSwapTx,
+  findLnSwapLockupSpend,
+  hasLnSwapLockupHistory,
+} from '../../src/services/swap/lightning/lnSwapLockupSpend';
+import {
+  EsploraBroadcastRejectedError,
+  EsploraUnavailableError,
+} from '../../src/services/esplora/esploraErrors';
 import {
   LnSwapKind,
   LnSwapStatus,
@@ -127,14 +137,18 @@ import {
 import {
   LnSwapLockupNotFoundError,
   LnSwapLockupRejectedError,
+  LnSwapBroadcastError,
   LnSwapSignError,
 } from '../../src/services/swap/lightning/lnSwapNativeErrors';
 import { HttpError } from '../../src/services/http/HttpClient';
 import type { NetworkService } from '../../src/services/network/NetworkService';
+import { logger } from '../../src/utils/logger';
 
 const native = lnSwapNativeService as jest.Mocked<typeof lnSwapNativeService>;
 const keys = lnSwapKeyStorage as jest.Mocked<typeof lnSwapKeyStorage>;
 const lockupSpend = findLnSwapLockupSpend as jest.MockedFunction<typeof findLnSwapLockupSpend>;
+const explorerBroadcast = broadcastLnSwapTx as jest.MockedFunction<typeof broadcastLnSwapTx>;
+const lockupHistory = hasLnSwapLockupHistory as jest.MockedFunction<typeof hasLnSwapLockupHistory>;
 
 const SWAP_ID = 'swap-1';
 const CURRENT_HEIGHT = 2000;
@@ -192,6 +206,7 @@ type Internals = {
   attemptClaim(swapId: string, tryCooperative?: boolean): Promise<void>;
   executeSwap(order: SwapOrder): Promise<SwapOrder>;
   retrySettlement(orderId: string): Promise<LnSettlementRetryOutcome>;
+  canSignSettlement(orderId: string): Promise<boolean>;
   pollTick(swapId: string): void;
   activePolling: Map<string, unknown>;
   executeSwap(order: SwapOrder): Promise<SwapOrder>;
@@ -218,6 +233,7 @@ beforeEach(async () => {
   mockSkipCoopRefund = false;
   native.getSwapInfo.mockResolvedValue({} as never);
   lockupSpend.mockResolvedValue({ kind: 'unspent' });
+  lockupHistory.mockResolvedValue(true);
   native.disposeSwap.mockResolvedValue(undefined as never);
   mockGetPairInfo.mockResolvedValue(null);
   mockGetLnSwapClientForHost.mockImplementation(() => ({
@@ -268,10 +284,13 @@ describe('LightningSwapProvider when the provider does not know the swap', () =>
     expect(mockSocket.unsubscribe).toHaveBeenCalledWith(SWAP_ID);
   });
 
-  it('keeps a reverse swap whose invoice has been paid', async () => {
+  it('keeps a paid receive it cannot claim yet', async () => {
+    native.claimReverseSwap.mockRejectedValue(new LnSwapLockupNotFoundError('no lockup'));
+
     expect(await statusAfter404(paidReverse(), LnSwapKind.REVERSE, apiNotFound())).toBe(
       SwapOrderStatus.PROCESSING,
     );
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
   });
 
   it('refunds a forgotten lockup through the script path once its timelock has passed', async () => {
@@ -356,8 +375,31 @@ describe('LightningSwapProvider status ordering', () => {
     } as LnSwapStatusResponse);
 
     const row = await swapOrderStorage.getByOrderId(SWAP_ID);
-    expect(row?.status).toBe(SwapOrderStatus.COMPLETED);
+    expect(row?.status).toBe(SwapOrderStatus.CLAIMING);
     expect(row?.claimTxHash).toBe('claim-txid');
+  });
+});
+
+describe('LightningSwapProvider concurrent status updates', () => {
+  it('keeps a send completed when claim.pending lands after claimed', async () => {
+    await swapOrderStorage.save(failedSubmarine({ status: SwapOrderStatus.EXCHANGING }));
+    const provider = makeProvider();
+    logger.clearHistory();
+
+    await Promise.all([
+      provider.handleStatusUpdate(SWAP_ID, {
+        status: LnSwapStatus.TX_CLAIMED,
+      } as LnSwapStatusResponse),
+      provider.handleStatusUpdate(SWAP_ID, {
+        status: LnSwapStatus.TX_CLAIM_PENDING,
+      } as LnSwapStatusResponse),
+    ]);
+
+    expect((await swapOrderStorage.getByOrderId(SWAP_ID))?.status).toBe(SwapOrderStatus.COMPLETED);
+    // Proves the stale update read the row before the claim settled it, so the race ran.
+    expect(logger.getHistory()).toContain(
+      `Ignoring ${LnSwapStatus.TX_CLAIM_PENDING} for ${SWAP_ID}: already settled`,
+    );
   });
 });
 
@@ -496,7 +538,7 @@ describe('LightningSwapProvider payout address for a swap imported without one',
     const order = await swapOrderStorage.getByOrderId(SWAP_ID);
     expect(order).toMatchObject({
       settleAddress: 'lq1fresh',
-      status: SwapOrderStatus.COMPLETED,
+      status: SwapOrderStatus.CLAIMING,
       claimTxHash: 'txid-9',
     });
   });
@@ -608,7 +650,7 @@ describe('LightningSwapProvider resume selection', () => {
     await provider.disconnect();
 
     const row = await swapOrderStorage.getByOrderId(SWAP_ID);
-    expect(row?.status).toBe(SwapOrderStatus.COMPLETED);
+    expect(row?.status).toBe(SwapOrderStatus.CLAIMING);
     expect(row?.claimTxHash).toBe('claim-txid');
   });
 });
@@ -655,7 +697,7 @@ describe('LightningSwapProvider manual retry', () => {
     await provider.disconnect();
 
     expect(native.claimReverseSwap).toHaveBeenCalledTimes(1);
-    expect((await swapOrderStorage.getByOrderId(SWAP_ID))?.status).toBe(SwapOrderStatus.COMPLETED);
+    expect((await swapOrderStorage.getByOrderId(SWAP_ID))?.status).toBe(SwapOrderStatus.CLAIMING);
   });
 
   it('refunds a funded submarine swap on demand', async () => {
@@ -669,6 +711,76 @@ describe('LightningSwapProvider manual retry', () => {
     await provider.disconnect();
 
     expect((await swapOrderStorage.getByOrderId(SWAP_ID))?.refundTxHash).toBe('refund-txid');
+  });
+});
+
+describe('LightningSwapProvider expired send without a recorded lockup', () => {
+  const expiredSend = (over: Partial<SwapOrderInput> = {}): SwapOrderInput =>
+    failedSubmarine({
+      status: SwapOrderStatus.PROCESSING,
+      onchainTxHash: undefined,
+      htlcLocktime: CURRENT_HEIGHT + 10,
+      ...over,
+    });
+
+  const statusAfterExpiry = async (
+    status: LnSwapStatus = LnSwapStatus.SWAP_EXPIRED,
+  ): Promise<string | undefined> => {
+    const provider = makeProvider();
+    await provider.handleStatusUpdate(SWAP_ID, { status });
+    await provider.disconnect();
+    return (await swapOrderStorage.getByOrderId(SWAP_ID))?.status;
+  };
+
+  beforeEach(() => {
+    native.refundSubmarineSwap.mockRejectedValue(new LnSwapSignError('no lockup transaction'));
+  });
+
+  it('closes the swap without a refund when nothing ever reached the lockup address', async () => {
+    await swapOrderStorage.save(expiredSend());
+    lockupHistory.mockResolvedValue(false);
+
+    expect(await statusAfterExpiry()).toBe(SwapOrderStatus.ABANDONED);
+    expect(lockupHistory).toHaveBeenCalledWith('lockup-address', 'Liquid');
+    expect(native.refundSubmarineSwap).not.toHaveBeenCalled();
+    expect(mockSocket.unsubscribe).toHaveBeenCalledWith(SWAP_ID);
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+  });
+
+  it('still refunds when the lockup address has history', async () => {
+    await swapOrderStorage.save(expiredSend());
+    lockupHistory.mockResolvedValue(true);
+
+    expect(await statusAfterExpiry()).toBe(SwapOrderStatus.EXPIRED);
+    expect(native.refundSubmarineSwap).toHaveBeenCalled();
+  });
+
+  it('still refunds when the lockup address cannot be checked', async () => {
+    await swapOrderStorage.save(expiredSend());
+    lockupHistory.mockRejectedValue(new Error('Request timed out after 5000ms'));
+
+    expect(await statusAfterExpiry()).toBe(SwapOrderStatus.EXPIRED);
+    expect(native.refundSubmarineSwap).toHaveBeenCalled();
+  });
+
+  it.each([LnSwapStatus.INVOICE_FAILED, LnSwapStatus.TX_LOCKUP_FAILED])(
+    'refunds on %s without checking the address, since the provider saw a lockup',
+    async status => {
+      await swapOrderStorage.save(expiredSend());
+      lockupHistory.mockResolvedValue(false);
+
+      expect(await statusAfterExpiry(status)).toBe(SwapOrderStatus.FAILED);
+      expect(lockupHistory).not.toHaveBeenCalled();
+      expect(native.refundSubmarineSwap).toHaveBeenCalled();
+    },
+  );
+
+  it('refunds a recorded lockup without checking the address', async () => {
+    await swapOrderStorage.save(expiredSend({ onchainTxHash: 'lockup-txid' }));
+
+    expect(await statusAfterExpiry()).toBe(SwapOrderStatus.EXPIRED);
+    expect(lockupHistory).not.toHaveBeenCalled();
+    expect(native.refundSubmarineSwap).toHaveBeenCalled();
   });
 });
 
@@ -990,7 +1102,7 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
 
   it('records a claim found on chain instead of signing another', async () => {
     await swapOrderStorage.save(lockedReverse());
-    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'onchain-claim' });
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'onchain-claim', confirmed: true });
 
     await makeProvider().attemptClaim(SWAP_ID);
 
@@ -1004,13 +1116,14 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
 
   it('expires the order when the provider refunded the lockup', async () => {
     await swapOrderStorage.save(lockedReverse());
-    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund' });
+    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund', confirmed: true });
 
     await makeProvider().attemptClaim(SWAP_ID);
 
     expect(native.claimReverseSwap).not.toHaveBeenCalled();
     const row = await swapOrderStorage.getByOrderId(SWAP_ID);
     expect(row?.status).toBe(SwapOrderStatus.EXPIRED);
+    expect(row?.refundTxHash).toBe('provider-refund');
     expect(row?.claimTxHash).toBeUndefined();
   });
 
@@ -1028,7 +1141,7 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
   it('settles a manual retry from the chain and reports it settled', async () => {
     await swapOrderStorage.save(lockedReverse());
     mockGetSwapStatus.mockRejectedValue(new Error('provider down'));
-    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'onchain-claim' });
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'onchain-claim', confirmed: true });
     const provider = makeProvider();
 
     await expect(provider.retrySettlement(SWAP_ID)).resolves.toBe('settled');
@@ -1040,7 +1153,7 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
   it('reports a manual retry failed when the provider refunded the lockup', async () => {
     await swapOrderStorage.save(lockedReverse());
     mockGetSwapStatus.mockRejectedValue(new Error('provider down'));
-    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund' });
+    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund', confirmed: true });
     const provider = makeProvider();
 
     await expect(provider.retrySettlement(SWAP_ID)).resolves.toBe('failed');
@@ -1049,7 +1162,7 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
 
   it('never records the lockup a settled status carries as the claim', async () => {
     await swapOrderStorage.save(lockedReverse());
-    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'onchain-claim' });
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'onchain-claim', confirmed: true });
 
     await makeProvider().handleStatusUpdate(SWAP_ID, {
       status: LnSwapStatus.INVOICE_SETTLED,
@@ -1074,7 +1187,7 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
 
     expect(native.claimReverseSwap).toHaveBeenCalledTimes(1);
     expect(await swapOrderStorage.getByOrderId(SWAP_ID)).toMatchObject({
-      status: SwapOrderStatus.COMPLETED,
+      status: SwapOrderStatus.CLAIMING,
       claimTxHash: 'claim-txid',
     });
   });
@@ -1092,6 +1205,354 @@ describe('LightningSwapProvider reverse lockup already spent', () => {
     expect(row?.status).toBe(SwapOrderStatus.EXCHANGING);
     expect(row?.claimTxHash).toBeUndefined();
     expect(keys.deleteKeys).not.toHaveBeenCalled();
+  });
+});
+
+describe('LightningSwapProvider claiming receive with no claim on record', () => {
+  const SCRIPT = JSON.stringify({ funding_addrs: 'lq1p-lockup', hashlock: 'c'.repeat(40) });
+  // What the Flutter import and the repair of completed receives leave behind.
+  const unrecorded = (): SwapOrderInput =>
+    paidReverse({ status: SwapOrderStatus.CLAIMING, boltzSwapScript: SCRIPT });
+  const settled = { status: LnSwapStatus.INVOICE_SETTLED } as LnSwapStatusResponse;
+  const row = () => swapOrderStorage.getByOrderId(SWAP_ID);
+
+  it('signs and sends a claim while the lockup is unspent', async () => {
+    await swapOrderStorage.save(unrecorded());
+    native.claimReverseSwap.mockResolvedValue('signed-claim');
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'claim-txid',
+      claimTxHex: 'signed-claim',
+    });
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+  });
+
+  it('completes with the claim the chain shows, without signing another', async () => {
+    await swapOrderStorage.save(unrecorded());
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'old-claim', confirmed: true });
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.COMPLETED,
+      claimTxHash: 'old-claim',
+    });
+    expect(native.claimReverseSwap).not.toHaveBeenCalled();
+  });
+
+  it('keeps claiming when the provider reports the swap expired', async () => {
+    await swapOrderStorage.save(unrecorded());
+    native.claimReverseSwap.mockResolvedValue('signed-claim');
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, {
+      status: LnSwapStatus.SWAP_EXPIRED,
+    } as LnSwapStatusResponse);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'claim-txid',
+    });
+  });
+
+  it('reads the chain when the provider no longer knows the swap', async () => {
+    await swapOrderStorage.save(unrecorded());
+    mockGetSwapStatus.mockRejectedValue(
+      new HttpError(404, 'could not find swap', { error: 'could not find swap' }),
+    );
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'old-claim', confirmed: true });
+
+    await makeProvider().fetchAndUpdateStatus(SWAP_ID, LnSwapKind.REVERSE);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.COMPLETED,
+      claimTxHash: 'old-claim',
+    });
+    expect(keys.deleteKeys).toHaveBeenCalledWith(SWAP_ID, LnSwapKind.REVERSE);
+  });
+
+  it('says a receive imported without its keys cannot be claimed from this device', async () => {
+    await swapOrderStorage.save(unrecorded());
+    keys.getKeypair.mockResolvedValue(null);
+
+    await expect(makeProvider().canSignSettlement(SWAP_ID)).resolves.toBe(false);
+  });
+
+  it('says a receive with its keypair and preimage can be claimed', async () => {
+    await swapOrderStorage.save(unrecorded());
+    keys.getKeypair.mockResolvedValue({ publicKey: '02ab', secretKey: 'cd' });
+    keys.getPreimage.mockResolvedValue({ value: 'ef', sha256: '01', hash160: '23' });
+
+    await expect(makeProvider().canSignSettlement(SWAP_ID)).resolves.toBe(true);
+  });
+
+  it('signs a new claim for a receive back at exchanging that the provider no longer knows', async () => {
+    await swapOrderStorage.save(
+      paidReverse({ status: SwapOrderStatus.EXCHANGING, boltzSwapScript: SCRIPT }),
+    );
+    mockGetSwapStatus.mockRejectedValue(
+      new HttpError(404, 'could not find swap', { error: 'could not find swap' }),
+    );
+    native.claimReverseSwap.mockResolvedValue('signed-claim');
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+
+    await makeProvider().fetchAndUpdateStatus(SWAP_ID, LnSwapKind.REVERSE);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'claim-txid',
+    });
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+  });
+});
+
+describe('LightningSwapProvider reverse claim confirmation', () => {
+  const SCRIPT = JSON.stringify({ funding_addrs: 'lq1p-lockup', hashlock: 'c'.repeat(40) });
+  const broadcastReverse = (over: Partial<SwapOrderInput> = {}): SwapOrderInput =>
+    paidReverse({
+      status: SwapOrderStatus.CLAIMING,
+      boltzSwapScript: SCRIPT,
+      claimTxHash: 'claim-txid',
+      claimTxHex: 'signed-claim',
+      ...over,
+    });
+  const settled = { status: LnSwapStatus.INVOICE_SETTLED } as LnSwapStatusResponse;
+  const row = () => swapOrderStorage.getByOrderId(SWAP_ID);
+  const nodeRefusal = (reason: string) =>
+    new EsploraBroadcastRejectedError(`sendrawtransaction RPC error -26: ${reason}`);
+
+  it('stores the signed claim and waits for its confirmation after the broadcast', async () => {
+    await swapOrderStorage.save(paidReverse({ boltzSwapScript: SCRIPT }));
+    native.claimReverseSwap.mockResolvedValue('signed-claim');
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'claim-txid',
+      claimTxHex: 'signed-claim',
+    });
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+    expect(explorerBroadcast).not.toHaveBeenCalled();
+  });
+
+  it('keeps the keys and the swap watched while the claim is in the mempool', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'claim-txid', confirmed: false });
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect((await row())?.status).toBe(SwapOrderStatus.CLAIMING);
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+    expect(mockSocket.unsubscribe).not.toHaveBeenCalled();
+    expect(native.broadcastViaBoltz).not.toHaveBeenCalled();
+  });
+
+  it('completes the swap and deletes its keys once the claim is confirmed', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'claim-txid', confirmed: true });
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect((await row())?.status).toBe(SwapOrderStatus.COMPLETED);
+    expect(keys.deleteKeys).toHaveBeenCalledWith(SWAP_ID, LnSwapKind.REVERSE);
+  });
+
+  it('records the confirmed claim when it is not the one it broadcast', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'other-claim', confirmed: true });
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.COMPLETED,
+      claimTxHash: 'other-claim',
+    });
+  });
+
+  it.each([
+    LnSwapStatus.TX_MEMPOOL,
+    LnSwapStatus.TX_CONFIRMED,
+    LnSwapStatus.SWAP_EXPIRED,
+    LnSwapStatus.TX_FAILED,
+  ])('leaves a broadcast claim to the chain when the provider says %s', async status => {
+    await swapOrderStorage.save(broadcastReverse());
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'claim-txid', confirmed: false });
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, { status } as LnSwapStatusResponse);
+
+    expect((await row())?.status).toBe(SwapOrderStatus.CLAIMING);
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+  });
+
+  it('reports a manual retry pending when the stored claim could not be sent again', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    mockGetSwapStatus.mockRejectedValue(new Error('offline'));
+    native.broadcastViaBoltz.mockRejectedValue(new Error('offline'));
+    explorerBroadcast.mockRejectedValue(new EsploraUnavailableError('offline'));
+    const provider = makeProvider();
+
+    await expect(provider.retrySettlement(SWAP_ID)).resolves.toBe('pending');
+    await provider.disconnect();
+  });
+
+  it('reports a manual retry settled when the stored claim was sent again', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    mockGetSwapStatus.mockRejectedValue(new Error('provider down'));
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+    explorerBroadcast.mockResolvedValue('claim-txid');
+    const provider = makeProvider();
+
+    await expect(provider.retrySettlement(SWAP_ID)).resolves.toBe('settled');
+    await provider.disconnect();
+  });
+
+  it('sends the same claim again, to the provider and the explorers, when it dropped', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+    explorerBroadcast.mockResolvedValue('claim-txid');
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(native.claimReverseSwap).not.toHaveBeenCalled();
+    expect(native.broadcastViaBoltz).toHaveBeenCalledWith(SWAP_ID, 'signed-claim');
+    expect(explorerBroadcast).toHaveBeenCalledWith('signed-claim', 'Liquid');
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'claim-txid',
+    });
+  });
+
+  it.each([
+    ['only the provider', 'provider'],
+    ['only the explorers', 'explorer'],
+  ])('keeps the claim broadcast when %s took the re-send', async (_case, taker) => {
+    await swapOrderStorage.save(broadcastReverse());
+    if (taker === 'provider') {
+      native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+      explorerBroadcast.mockRejectedValue(new EsploraUnavailableError('HTTP 503'));
+    } else {
+      native.broadcastViaBoltz.mockRejectedValue(new LnSwapBroadcastError('provider down'));
+      explorerBroadcast.mockResolvedValue('claim-txid');
+    }
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHex: 'signed-claim',
+    });
+  });
+
+  it('signs a new claim on the next pass after the node refused the stored one', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+    explorerBroadcast.mockRejectedValueOnce(nodeRefusal('min relay fee not met'));
+    const provider = makeProvider();
+
+    await provider.handleStatusUpdate(SWAP_ID, settled);
+
+    expect(native.claimReverseSwap).not.toHaveBeenCalled();
+    const dropped = await row();
+    expect(dropped?.status).toBe(SwapOrderStatus.EXCHANGING);
+    expect(dropped?.claimTxHash).toBeUndefined();
+    expect(dropped?.claimTxHex).toBeUndefined();
+
+    native.claimReverseSwap.mockResolvedValue('second-claim');
+    native.broadcastViaBoltz.mockResolvedValue('second-txid');
+    await provider.handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'second-txid',
+      claimTxHex: 'second-claim',
+    });
+    expect(keys.deleteKeys).not.toHaveBeenCalled();
+  });
+
+  it.each(['bad-txns-inputs-missingorspent', 'txn-mempool-conflict', 'txn-already-in-mempool'])(
+    'keeps the stored claim when the node says %s',
+    async reason => {
+      await swapOrderStorage.save(broadcastReverse());
+      native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+      explorerBroadcast.mockRejectedValue(nodeRefusal(reason));
+
+      await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+      expect(native.claimReverseSwap).not.toHaveBeenCalled();
+      expect(await row()).toMatchObject({
+        status: SwapOrderStatus.CLAIMING,
+        claimTxHex: 'signed-claim',
+      });
+    },
+  );
+
+  it('re-sends the signed claim after a broadcast whose outcome it never learned', async () => {
+    await swapOrderStorage.save(paidReverse({ boltzSwapScript: SCRIPT }));
+    native.claimReverseSwap.mockResolvedValue('signed-claim');
+    native.broadcastViaBoltz.mockRejectedValueOnce(new LnSwapBroadcastError('timed out'));
+    const provider = makeProvider();
+
+    await provider.handleStatusUpdate(SWAP_ID, settled);
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.EXCHANGING,
+      claimTxHex: 'signed-claim',
+    });
+
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+    explorerBroadcast.mockResolvedValue('claim-txid');
+    await provider.handleStatusUpdate(SWAP_ID, settled);
+
+    expect(native.claimReverseSwap).toHaveBeenCalledTimes(1);
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.CLAIMING,
+      claimTxHash: 'claim-txid',
+    });
+  });
+
+  it('expires the swap when the provider refunded the lockup under a dropped claim', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund', confirmed: true });
+
+    await makeProvider().handleStatusUpdate(SWAP_ID, settled);
+
+    expect(await row()).toMatchObject({
+      status: SwapOrderStatus.EXPIRED,
+      refundTxHash: 'provider-refund',
+    });
+    expect(native.broadcastViaBoltz).not.toHaveBeenCalled();
+  });
+
+  it('picks a broadcast claim up again on resume and completes it', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    mockGetSwapStatus.mockResolvedValue(settled);
+    lockupSpend.mockResolvedValue({ kind: 'claimed', txid: 'claim-txid', confirmed: true });
+    const provider = makeProvider();
+
+    await provider.resumePollingForActiveOrders();
+    await flush();
+    await provider.disconnect();
+
+    expect((await row())?.status).toBe(SwapOrderStatus.COMPLETED);
+  });
+
+  it('offers the manual claim on a broadcast claim and re-sends it', async () => {
+    await swapOrderStorage.save(broadcastReverse());
+    mockGetSwapStatus.mockRejectedValue(new Error('provider down'));
+    native.broadcastViaBoltz.mockResolvedValue('claim-txid');
+    explorerBroadcast.mockResolvedValue('claim-txid');
+    const provider = makeProvider();
+
+    await expect(provider.retrySettlement(SWAP_ID)).resolves.toBe('settled');
+    await provider.disconnect();
+
+    expect(explorerBroadcast).toHaveBeenCalledWith('signed-claim', 'Liquid');
+    expect(native.claimReverseSwap).not.toHaveBeenCalled();
   });
 });
 
@@ -1280,7 +1741,7 @@ describe('LightningSwapProvider retry series', () => {
     // The provider still reports the lockup confirmed while the chain shows its refund: every
     // fetch writes EXPIRED from the chain and EXCHANGING from the status.
     mockGetSwapStatus.mockResolvedValue({ status: LnSwapStatus.TX_CONFIRMED });
-    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund' });
+    lockupSpend.mockResolvedValue({ kind: 'refunded', txid: 'provider-refund', confirmed: true });
     const provider = await resumedAt(0, {
       status: SwapOrderStatus.EXCHANGING,
       boltzSwapScript: JSON.stringify({ funding_addrs: 'lq1p-lockup', hashlock: 'c'.repeat(40) }),

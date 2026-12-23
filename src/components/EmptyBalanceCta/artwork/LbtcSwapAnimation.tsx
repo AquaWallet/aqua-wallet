@@ -8,8 +8,9 @@ import { SwapIconsAnimation, SWAP_ICON_SIZE } from './SwapIconsAnimation';
 const BTC = Asset.fromId(AssetId.BTC);
 const LBTC = Asset.fromId(AssetId.LBTC);
 
-export const LbtcSwapAnimation: React.FC = () => (
+export const LbtcSwapAnimation: React.FC<{ isActive: boolean }> = ({ isActive }) => (
   <SwapIconsAnimation
+    isActive={isActive}
     left={<AquaAssetIcon asset={BTC} size={SWAP_ICON_SIZE} />}
     right={<AquaAssetIcon asset={LBTC} size={SWAP_ICON_SIZE} />}
     arrows={<AquaIcon.swapArrowsCurved size={24} color={AquaPrimitiveColors.white} />}

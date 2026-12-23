@@ -7,7 +7,7 @@ export {
   formatDuration,
   formatTimeAgo,
   formatAutoLockDuration,
-  formatTimeHHmm,
+  formatTime,
   formatDayMonth,
   formatMonthShort,
   formatYear,

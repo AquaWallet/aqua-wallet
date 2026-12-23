@@ -49,8 +49,6 @@ export type BroadcastSpend =
       /** Smallest unit, positive — what reaches the recipient. */
       amount: number;
       feeAmount?: number;
-      /** Fee denominated in the sent asset rather than the network's (SideSwap Taxi). */
-      feeInAsset?: boolean;
       /** GDK's create reply, when GDK built the tx: the source of change and inputs. */
       createdTx?: GdkCreateTransactionResult;
       /** Signed hex, for outpoints when there is no create reply to read them from. */

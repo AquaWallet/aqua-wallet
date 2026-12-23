@@ -60,11 +60,12 @@ export function useGhostSendTransactions(
           recipientAmount: p.amount,
           address: p.address,
           feeAmount: p.feeAmount,
-          feeInAsset: p.feeInAsset,
+          isTaxiFee: p.isTaxiFee,
           timestamp: p.timestamp,
           displayUnit,
           rate,
           fiatRateSnapshot: p.fiatRateSnapshot,
+          orderId: p.orderId,
         }),
       );
 

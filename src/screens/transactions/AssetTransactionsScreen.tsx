@@ -40,7 +40,7 @@ import {
   useTranslation,
   useWalletSettings,
   useSwap,
-  useAppSettings,
+  useAssetVisibility,
   isHiddenSwapAsset,
   isSwapAssetVisible,
   Asset,
@@ -253,13 +253,13 @@ export const AssetTransactionsScreen: React.FC = () => {
   };
 
   const { sideSwapAssetIds, loadSideSwapAssets } = useSwap();
-  const { assetPreferences } = useAppSettings();
-  const isSwapVisible = isSwapAssetVisible(asset, assetPreferences, sideSwapAssetIds);
+  const visibility = useAssetVisibility();
+  const isSwapVisible = isSwapAssetVisible(asset, visibility, sideSwapAssetIds);
   // Only registry-gated assets (DePix/EURx) need SideSwap's list, which opens its connection.
   const needsSideSwapRegistry =
     sideSwapAssetIds === null &&
     !isHiddenSwapAsset(asset.id) &&
-    !isSwapAssetVisible(asset, assetPreferences, null);
+    !isSwapAssetVisible(asset, visibility, null);
   useEffect(() => {
     if (needsSideSwapRegistry) loadSideSwapAssets();
   }, [needsSideSwapRegistry, loadSideSwapAssets]);
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
     height: 1,
     width: '100%',
   },
-  emptyCtaFill: { flex: 1, paddingHorizontal: 16, marginTop: spacing.m2 },
+  emptyCtaFill: { flex: 1, marginTop: spacing.m2 },
   spacerPendingGap: { height: 16 },
   rowOnly: {
     borderTopLeftRadius: 8,

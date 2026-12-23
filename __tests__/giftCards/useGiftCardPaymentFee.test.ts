@@ -10,19 +10,13 @@ import {
   GiftCardPaymentMethodId,
   type GiftCardPaymentTarget,
 } from '../../src/services/giftCards/payment/types';
-import { AssetId } from '../../src/services/wallet/types';
 
-const mockUseSendFee = jest.fn();
 const mockUseLnSendLimits = jest.fn();
 const mockValidateLightningSendAmount = jest.fn();
 const mockUseAmountValidation = jest.fn();
 const mockUseLnSendLockupFee = jest.fn();
 const mockRefreshLnFees = jest.fn();
 const LIVE_FEES = { percentageFee: 0.001, minerFee: 19 };
-
-jest.mock('../../src/services/fee/hooks/useSendFee', () => ({
-  useSendFee: (args: unknown) => mockUseSendFee(args),
-}));
 
 jest.mock('../../src/services/swap/lightning/useLnSwapLimits', () => ({
   useLnSendLimits: (enabled: boolean) => mockUseLnSendLimits(enabled),
@@ -44,12 +38,6 @@ jest.mock('../../src/services/utils/useUtils', () => ({
   useUtils: () => ({ displayUnit: 'btc', currency: 'USD' }),
 }));
 
-const onChainOrder: GiftCardPaymentTarget = {
-  method: GiftCardPaymentMethodId.ON_CHAIN,
-  address: 'bc1qexample',
-  amount: 40_000,
-};
-
 const lightningOrder: GiftCardPaymentTarget = {
   method: GiftCardPaymentMethodId.LIGHTNING,
   invoice: 'lnbc1example',
@@ -60,15 +48,13 @@ const lightningOrder: GiftCardPaymentTarget = {
 async function render(
   methodId: GiftCardPaymentMethodId | null,
   payment: GiftCardPaymentTarget | null,
-  assetId: AssetId | null = null,
 ) {
-  const hook = await renderHook(() => useGiftCardPaymentFee({ methodId, payment, assetId }));
+  const hook = await renderHook(() => useGiftCardPaymentFee({ methodId, payment }));
   return hook.result.current;
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockUseSendFee.mockReturnValue({ canSend: true });
   mockValidateLightningSendAmount.mockReturnValue({ isValid: true });
   mockUseLnSendLimits.mockReturnValue({
     fees: LIVE_FEES,
@@ -87,25 +73,9 @@ describe('useGiftCardPaymentFee', () => {
     expect(mockUseLnSendLimits).toHaveBeenCalledWith(false);
   });
 
-  describe('on-chain', () => {
-    it('cannot pay when no fee can be paid', async () => {
-      mockUseSendFee.mockReturnValue({ canSend: false });
-
-      expect(
-        await render(GiftCardPaymentMethodId.ON_CHAIN, onChainOrder, AssetId.BTC),
-      ).toMatchObject({
-        canPay: false,
-      });
-    });
-  });
-
   describe('Lightning', () => {
     it('totals the swap fees and the lockup fee, and can pay when limits and balance allow it', async () => {
-      const fee = await render(
-        GiftCardPaymentMethodId.LIGHTNING,
-        lightningOrder,
-        AssetId.LIGHTNING,
-      );
+      const fee = await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder);
 
       expect(mockUseLnSendLockupFee).toHaveBeenCalledWith(10_029);
       expect(fee).toEqual({
@@ -133,11 +103,7 @@ describe('useGiftCardPaymentFee', () => {
           validateLightningSendAmount: mockValidateLightningSendAmount,
         });
 
-        const fee = await render(
-          GiftCardPaymentMethodId.LIGHTNING,
-          lightningOrder,
-          AssetId.LIGHTNING,
-        );
+        const fee = await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder);
 
         expect(fee).toMatchObject({
           swapFee: null,
@@ -153,11 +119,7 @@ describe('useGiftCardPaymentFee', () => {
     it('shows the provider fees and can still pay while the lockup fee is estimated', async () => {
       mockUseLnSendLockupFee.mockReturnValue(undefined);
 
-      const fee = await render(
-        GiftCardPaymentMethodId.LIGHTNING,
-        lightningOrder,
-        AssetId.LIGHTNING,
-      );
+      const fee = await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder);
 
       expect(fee).toMatchObject({ swapFee: { totalFee: 29 }, canPay: true });
       expect(mockUseAmountValidation).toHaveBeenCalledWith(
@@ -180,13 +142,14 @@ describe('useGiftCardPaymentFee', () => {
     ])('cannot pay when %s, and says why', async (_label, refuse, problem) => {
       refuse();
 
-      expect(
-        await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder, AssetId.LIGHTNING),
-      ).toMatchObject({ problem, canPay: false });
+      expect(await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder)).toMatchObject({
+        problem,
+        canPay: false,
+      });
     });
 
     it('checks the balance against the invoice, the swap fees and the lockup fee', async () => {
-      await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder, AssetId.LIGHTNING);
+      await render(GiftCardPaymentMethodId.LIGHTNING, lightningOrder);
 
       expect(mockUseAmountValidation).toHaveBeenCalledWith(
         expect.objectContaining({ amount: 10_060, balance: 50_000 }),

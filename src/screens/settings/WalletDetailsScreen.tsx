@@ -16,9 +16,8 @@ import type { RootStackParamList } from '../../navigation/types';
 import { useApp, formatFingerprint, useAuthGuard, useTranslation, useUtils } from '../../services';
 import { AquaPrimitiveColors } from '../../theme/colors';
 import { logger } from '../../utils/logger';
-import { useModal, ModalType } from '../../contexts';
 import { WalletProcessingScreen, WalletProcessType, type WaterFillHandle } from '../shared';
-import { useBlockNavigation } from '../../hooks';
+import { useAfterHidden, useBlockNavigation } from '../../hooks';
 
 const LOG_TAG = 'WalletDetails';
 
@@ -30,11 +29,12 @@ export const WalletDetailsScreen: React.FC = () => {
   const { t } = useTranslation();
   const route = useRoute<WalletDetailsRouteProp>();
   const { currentWallet, deleteWallet, wallets } = useApp();
-  const { currentModal, setCurrentModal } = useModal();
+  const [sheet, setSheet] = useState<'deleteConfirm' | 'deleted' | null>(null);
   const { withAuth } = useAuthGuard();
   const { date } = useUtils();
   const [isDeleting, setIsDeleting] = useState(false);
   const fillRef = useRef<WaterFillHandle>(null);
+  const { afterHidden, onHidden: handleConfirmHidden } = useAfterHidden();
   useBlockNavigation(isDeleting);
 
   const walletId = route.params?.walletId;
@@ -71,7 +71,7 @@ export const WalletDetailsScreen: React.FC = () => {
   };
 
   const handleDeleteWallet = () => {
-    setCurrentModal(ModalType.WALLET_DELETE);
+    setSheet('deleteConfirm');
   };
 
   const performDelete = async () => {
@@ -89,21 +89,22 @@ export const WalletDetailsScreen: React.FC = () => {
       await deleteWallet(wallet.id);
       await fillRef.current?.finish();
       setIsDeleting(false);
-      setCurrentModal(ModalType.WALLET_DELETED);
+      setSheet('deleted');
     } catch (error) {
       logger.error(LOG_TAG, 'Failed to delete wallet', error);
       setIsDeleting(false);
     }
   };
 
+  // After the sheet: the auth guard may open the PIN screen.
   const handleConfirmDelete = () => {
     if (!wallet) return;
-    setCurrentModal(ModalType.NONE);
-    withAuth(() => performDelete());
+    afterHidden(() => withAuth(() => performDelete()));
+    setSheet(null);
   };
 
   const handleSuccessModalClose = () => {
-    setCurrentModal(ModalType.NONE);
+    setSheet(null);
   };
 
   // Resetting while the sheet still closes unmounts its Modal open, which can freeze Android's tabs.
@@ -112,7 +113,7 @@ export const WalletDetailsScreen: React.FC = () => {
   };
 
   const handleCancelDelete = () => {
-    setCurrentModal(ModalType.NONE);
+    setSheet(null);
   };
 
   if (isDeleting) {
@@ -199,8 +200,9 @@ export const WalletDetailsScreen: React.FC = () => {
       </ScrollView>
 
       <AquaModalSheet
-        visible={currentModal === ModalType.WALLET_DELETE}
+        visible={sheet === 'deleteConfirm'}
         onClose={handleCancelDelete}
+        onHidden={handleConfirmHidden}
         icon={<AquaIcon.danger size={24} color={AquaPrimitiveColors.white} />}
         iconVariant="danger"
         title={t('areYouSure')}
@@ -219,7 +221,7 @@ export const WalletDetailsScreen: React.FC = () => {
       />
 
       <AquaModalSheet
-        visible={currentModal === ModalType.WALLET_DELETED}
+        visible={sheet === 'deleted'}
         onClose={handleSuccessModalClose}
         onHidden={handleSuccessModalHidden}
         title={t('walletDeletedModalTitle')}

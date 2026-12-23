@@ -3,6 +3,8 @@ import { SwapOrderStatus, SwapOrderErrorMessage, ServiceType, SwapType } from '.
 import { SIDESHIFT_ORDERS_URL, CHANGELLY_TRACK_URL } from '../../config/urls';
 import type { SwapOrder, PegStatusTransaction } from '../database/models/SwapOrder';
 import { t } from '../../i18n';
+import { isRecord } from '../http/HttpClient';
+import { getLnSwapKind } from './lightning/LnSwapTypes';
 
 export function getStatusLabel(status: string): string {
   switch (status) {
@@ -14,6 +16,8 @@ export function getStatusLabel(status: string): string {
       return t('swapStatusExchanging');
     case SwapOrderStatus.SENDING:
       return t('sending');
+    case SwapOrderStatus.CLAIMING:
+      return t('swapOrderDetailClaimPendingTitle');
     case SwapOrderStatus.COMPLETED:
       return t('completed');
     case SwapOrderStatus.ABANDONED:
@@ -89,6 +93,46 @@ export function hasMismatchedSwapSecrets(
   return (
     order.status === SwapOrderStatus.FAILED &&
     order.errorMessage === SwapOrderErrorMessage.SWAP_SECRETS_MISMATCH
+  );
+}
+
+function storedSwapScript(json: string | undefined): Record<string, unknown> {
+  try {
+    const script: unknown = JSON.parse(json ?? '{}');
+    return isRecord(script) ? script : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A Lightning order's swap data as JSON, for support. Picked field by field rather than
+ * spread from the row: `refundTxHex` is a signed transaction.
+ */
+export function lnSwapDataJson(order: SwapOrder): string {
+  const script = storedSwapScript(order.boltzSwapScript);
+  return JSON.stringify(
+    {
+      id: order.orderId,
+      kind: getLnSwapKind(order),
+      status: order.status,
+      invoice: order.invoice ?? null,
+      depositAmount: order.depositAmount,
+      settleAmount: order.settleAmount ?? null,
+      lockupAmount: order.lnLockupAmount ?? null,
+      lockupAddress: script.funding_addrs ?? null,
+      timeoutBlockHeight: order.htlcLocktime ?? null,
+      receiverPublicKey: script.receiver_pubkey ?? null,
+      senderPublicKey: script.sender_pubkey ?? null,
+      hashlock: script.hashlock ?? null,
+      blindingKey: script.blinding_key ?? null,
+      providerUrl: order.lnApiUrl ?? null,
+      lockupTxId: order.onchainTxHash ?? null,
+      claimTxId: order.claimTxHash ?? null,
+      refundTxId: order.refundTxHash ?? null,
+    },
+    null,
+    2,
   );
 }
 

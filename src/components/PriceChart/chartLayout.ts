@@ -8,7 +8,7 @@ export const MODAL_H_PADDING = 16;
  */
 export const CHART_RIGHT_MARGIN_PX = 16;
 
-/** Fits one caption1 label; the padding keeps it clear of the curve above. */
+/** Fits one caption2 label; the padding keeps it clear of the curve above. */
 export const X_AXIS_BAR_HEIGHT = 32;
 export const X_AXIS_BAR_PADDING_V = 8;
 

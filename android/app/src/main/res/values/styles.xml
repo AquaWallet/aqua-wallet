@@ -3,16 +3,11 @@
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
 
-        <!-- Match splash screen colors to prevent flash during transition -->
-        <item name="android:statusBarColor">@color/bootsplash_background</item>
-        <item name="android:navigationBarColor">@color/bootsplash_background</item>
-        <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+        <!-- React Native makes the bars transparent; light icons suit the blue splash behind them -->
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-
-        <!-- Remove system bar dividers/borders -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:enforceStatusBarContrast">false</item>
+        <!-- React Native reads this: when true, Android draws a scrim behind the navigation buttons -->
         <item name="android:enforceNavigationBarContrast">false</item>
 
         <!-- RN only sets overScrollMode when a ScrollView passes the prop, so this default lets
@@ -29,16 +24,10 @@
         <item name="bootSplashLogo">@drawable/bootsplash_logo</item>
         <item name="postBootSplashTheme">@style/AppTheme</item>
 
-        <!-- Explicitly set status bar and nav bar colors -->
-        <item name="android:statusBarColor">@color/bootsplash_background</item>
-        <item name="android:navigationBarColor">@color/bootsplash_background</item>
-        <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+        <!-- Theme.BootSplash makes the bars transparent; light icons suit the blue behind them -->
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-
-        <!-- Remove system bar dividers/borders -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
 

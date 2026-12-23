@@ -38,6 +38,7 @@ export function useChartMorph({ visible, originRect, onClose }: UseChartMorphPar
 
   const morphProgress = useSharedValue(0);
   const morphOrigin = useSharedValue<ChartOriginRect | null>(null);
+  const morphClosing = useSharedValue(false);
   const reduceMotion = useReducedMotion();
   const openAnimStartedRef = useRef(false);
   const closingRef = useRef(false);
@@ -46,6 +47,7 @@ export function useChartMorph({ visible, originRect, onClose }: UseChartMorphPar
     if (!visible) {
       morphProgress.value = 0;
       morphOrigin.value = null;
+      morphClosing.value = false;
       openAnimStartedRef.current = false;
       closingRef.current = false;
       return;
@@ -62,12 +64,13 @@ export function useChartMorph({ visible, originRect, onClose }: UseChartMorphPar
         easing: Easing.out(Easing.cubic),
       });
     }
-  }, [visible, originRect, reduceMotion, morphProgress, morphOrigin]);
+  }, [visible, originRect, reduceMotion, morphProgress, morphOrigin, morphClosing]);
 
   // closingRef guards double-fires from the close button + Android back.
   const handleAnimatedClose = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
+    morphClosing.value = true;
     morphProgress.value = withTiming(
       0,
       {
@@ -78,19 +81,18 @@ export function useChartMorph({ visible, originRect, onClose }: UseChartMorphPar
         if (finished) runOnJS(onClose)();
       },
     );
-  }, [onClose, reduceMotion, morphProgress]);
+  }, [onClose, reduceMotion, morphProgress, morphClosing]);
 
   const morphBackgroundStyle = useAnimatedStyle(() => ({
     opacity: interpolate(morphProgress.value, [0, 0.5], [0, 1], Extrapolation.CLAMP),
   }));
-  // Covers the home chart (still mounted behind the transparent modal) from the
-  // first frame so two charts are never visible at once.
+  // Prevents chart overlap and reveals the Home chart before the modal unmounts.
   const chartSurfaceStyle = useAnimatedStyle(() => {
     const origin = morphOrigin.value;
     if (!origin) return { opacity: 0 };
     const p = morphProgress.value;
     return {
-      opacity: 1,
+      opacity: morphClosing.value ? interpolate(p, [0, 0.5], [0, 1], Extrapolation.CLAMP) : 1,
       left: interpolate(p, [0, 1], [origin.x, 0]),
       top: interpolate(p, [0, 1], [origin.y, 0]),
       width: interpolate(p, [0, 1], [origin.width, windowWidth]),

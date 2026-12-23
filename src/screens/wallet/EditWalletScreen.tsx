@@ -15,8 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AquaTopAppBar } from '../../components/AppBar/AquaTopAppBar';
 import { AquaButton } from '../../components/Button/AquaButton';
 import { AquaTextField } from '../../components/TextField/AquaTextField';
-import { ModalType } from '../../contexts';
-import { useBlockNavigation, useNavigationBarColor } from '../../hooks';
+import { useBlockNavigation, useNavigationBarIconStyle } from '../../hooks';
 import { Routes, useAppNavigation } from '../../navigation';
 import type { RootStackParamList } from '../../navigation/types';
 import { useApp, useTranslation } from '../../services';
@@ -41,7 +40,7 @@ export const EditWalletScreen: React.FC = () => {
   const prefillName = route.params?.prefillName;
   const allowExit = useBlockNavigation(isForcedNaming);
 
-  useNavigationBarColor(theme.colors.surfaceBackground, theme.type === 'light' ? 'dark' : 'light');
+  useNavigationBarIconStyle(theme.type === 'light' ? 'dark' : 'light');
 
   const wallet = wallets.find(w => w.id === route.params?.walletId);
 
@@ -68,9 +67,10 @@ export const EditWalletScreen: React.FC = () => {
       logger.log(LOG_TAG, `✓ Wallet name updated successfully`);
 
       if (isForcedNaming) {
-        const pendingModal = isPostRestore ? ModalType.WALLET_RESTORED : ModalType.WALLET_CREATED;
         allowExit();
-        navigation.navigate(Routes.SELECT_REGION_ONBOARDING, { pendingModal });
+        navigation.navigate(Routes.SELECT_REGION_ONBOARDING, {
+          pendingSheet: { type: isPostRestore ? 'walletRestored' : 'walletCreated' },
+        });
       } else {
         navigation.goBack();
       }

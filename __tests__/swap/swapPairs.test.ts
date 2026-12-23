@@ -1,5 +1,5 @@
 import { Asset, AssetId } from '../../src/services/wallet/types';
-import { sortByWalletOrder } from '../../src/services/wallet/assetUtils';
+import { compareAssetOrder, sortByWalletOrder } from '../../src/services/wallet/assetUtils';
 import {
   canSwap,
   getDefaultSwapPair,
@@ -8,6 +8,7 @@ import {
   getSwappableAssets,
   isHiddenSwapAsset,
   isMarketOnlySwapPair,
+  isBtcLusdtShiftPair,
   SwapType,
 } from '../../src/services/swap/types';
 
@@ -70,8 +71,19 @@ describe('SWAP_PAIRS regional assets (issue #271)', () => {
       );
     });
 
+    it('routes BTC <-> L-USDt to CROSS_CHAIN_SWAP, and only that pair is the SideShift one', () => {
+      const btc = Asset.fromId(AssetId.BTC);
+      const usdt = Asset.fromId(AssetId.USDT_LIQUID);
+      expect(getSwapType(btc, usdt)).toBe(SwapType.CROSS_CHAIN_SWAP);
+      expect(getSwapType(usdt, btc)).toBe(SwapType.CROSS_CHAIN_SWAP);
+      expect(isBtcLusdtShiftPair(btc, usdt)).toBe(true);
+      expect(isBtcLusdtShiftPair(usdt, btc)).toBe(true);
+      expect(isBtcLusdtShiftPair(Asset.fromId(AssetId.LBTC), usdt)).toBe(false);
+      expect(isBtcLusdtShiftPair(Asset.fromId(AssetId.USDT_ETH), usdt)).toBe(false);
+    });
+
     it('returns null for unsupported pairs', () => {
-      expect(getSwapType(Asset.fromId(AssetId.BTC), Asset.fromId(AssetId.USDT_LIQUID))).toBeNull();
+      expect(getSwapType(Asset.fromId(AssetId.BTC), Asset.fromId(AssetId.DEPIX))).toBeNull();
       expect(getSwapType(Asset.fromId(AssetId.DEPIX), Asset.fromId(AssetId.EURX))).toBeNull();
     });
   });
@@ -87,10 +99,18 @@ describe('SWAP_PAIRS regional assets (issue #271)', () => {
       ]);
     });
 
-    it('USDt targets are [L-BTC, DePix] in display order', () => {
+    it('USDt targets are [L-BTC, DePix, BTC] in display order', () => {
       expect(ids(getSwapPairsFor(Asset.fromId(AssetId.USDT_LIQUID)))).toEqual([
         AssetId.LBTC,
         AssetId.DEPIX,
+        AssetId.BTC,
+      ]);
+    });
+
+    it('BTC targets are [L-BTC, USDt] in display order', () => {
+      expect(ids(getSwapPairsFor(Asset.fromId(AssetId.BTC)))).toEqual([
+        AssetId.LBTC,
+        AssetId.USDT_LIQUID,
       ]);
     });
 
@@ -191,7 +211,7 @@ describe('getDefaultSwapPair', () => {
     const pair = getDefaultSwapPair(
       sortByWalletOrder(
         visibleDeliver.map(id => Asset.fromId(id)),
-        preferences,
+        compareAssetOrder(preferences),
       ),
       getSwapPairsFor,
       a => (held.includes(a.id) ? 1 : 0),

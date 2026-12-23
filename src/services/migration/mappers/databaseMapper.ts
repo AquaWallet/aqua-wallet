@@ -248,6 +248,11 @@ function lightningStatus(
   const stored = text(row, 'lastKnownStatus');
   const mapped = stored === undefined ? SwapOrderStatus.WAITING : LIGHTNING_STATUSES.get(stored);
   const status = mapped ?? SwapOrderStatus.WAITING;
+  // The provider calls a receive settled once it holds the preimage, which is before the claim
+  // is on chain, and Flutter can broadcast a claim without recording it. The chain decides.
+  if (kind === LnSwapKind.REVERSE && status === SwapOrderStatus.COMPLETED) {
+    return { status: SwapOrderStatus.CLAIMING, known: true };
+  }
   // Flutter keeps the provider's last answer, and one that raced the lockup broadcast leaves a
   // funded swap looking unpaid; an unpaid swap would expire locally with the money locked.
   const lockedUp = kind === LnSwapKind.SUBMARINE && lockup !== undefined;
@@ -336,7 +341,10 @@ function mapLightningSwap({
   const { status, known } = lightningStatus(row, kind, lockup);
   if (!known) warn(`lightningStatusUnknown:${boltzId}`);
   if (needsSecrets(status, kind) && !context.boltzIdsWithSecrets.has(boltzId)) {
-    return { id: boltzId, skip: 'boltzNoSecrets' };
+    // Reading the chain takes no keys, and it may show the claim Flutter never recorded; skipped,
+    // a receive that was in fact claimed would leave the history.
+    if (status !== SwapOrderStatus.CLAIMING) return { id: boltzId, skip: 'boltzNoSecrets' };
+    warn(`claimWithoutSecrets:${boltzId}`);
   }
   const wallet = walletOf(row, context);
   if (wallet === null) return { id: boltzId, skip: 'noWallet' };

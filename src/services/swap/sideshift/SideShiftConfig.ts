@@ -11,4 +11,6 @@ export const SIDESHIFT_CONFIG = {
   serviceFeePercent: 0.9,
 
   quoteExpiryBufferMs: 5_000,
+
+  walletDepositBufferMs: 60_000,
 } as const;
